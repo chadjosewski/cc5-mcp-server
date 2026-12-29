@@ -221,7 +221,7 @@ class BrowseCustomContentTest(unittest.TestCase):
         self.custom_root = f"{self.root}/Reallusion Custom"
         self.shirts = f"{self.custom_root}/Cloth/Shirts"
         os.makedirs(f"{self.shirts}/Camo")
-        for name in ("US_Army_Uniform_Shirt.ccCloth", "US Army Uniform Shirt.ccCloth", "desktop.ini", "Shirt.ico",
+        for name in ("Uniform_Shirt.ccCloth", "Uniform Shirt.ccCloth", "desktop.ini", "Shirt.ico",
                      "readme.txt"):
             open(f"{self.shirts}/{name}", "wb").close()
         open(f"{self.shirts}/Camo/Camo Shirt.ccCloth", "wb").close()
@@ -240,7 +240,7 @@ class BrowseCustomContentTest(unittest.TestCase):
         return next((folder for name, folder in table.items() if self.enums[name] is enum), "")
 
     def _uniform(self):
-        return [f"{self.shirts}/US Army Uniform Shirt.ccCloth", f"{self.shirts}/US_Army_Uniform_Shirt.ccCloth"]
+        return [f"{self.shirts}/Uniform Shirt.ccCloth", f"{self.shirts}/Uniform_Shirt.ccCloth"]
 
     def _browse_reading_disk(self, *args):
         with mock.patch.object(self.api, "_disk_listing", wraps=self.api._disk_listing) as listing:
@@ -256,8 +256,8 @@ class BrowseCustomContentTest(unittest.TestCase):
         self.assertEqual(asked, {"$/Cloth/Shirts", "$/Cloth/Coats"})  # never a custom path
 
     def test_a_search_finds_the_users_uniform(self):
-        # Live P7-1: search_content('army') said "No content matched 'army'".
-        self.assertEqual(self.api.browse_content("cloth_upper", "army"), self._uniform())
+        # Live P7-1: search_content('uniform') said "No content matched 'uniform'".
+        self.assertEqual(self.api.browse_content("cloth_upper", "uniform"), self._uniform())
 
     def test_a_missing_custom_folder_without_templates_lists_nothing(self):
         self.custom["Pants"] = f"{self.custom_root}/Cloth/Pants"

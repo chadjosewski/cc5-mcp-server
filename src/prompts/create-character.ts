@@ -4,7 +4,7 @@
  * stage opens with a pick list (I-03) and closes with a capture and the user's confirmation; then the export and, if
  * the user named a budget, the budget check.
  *
- * I-08 (Chad, 2026-10-07: "Quest 3 export is just 1 option. This is not a MilExTS specific tool."): any kind of
+ * I-08 (Chad, 2026-10-07: "Quest 3 export is just 1 option. This is not a tool for one product."): any kind of
  * character, not only characters. The export step asks where the character goes: Unity (export_for_unity, with the
  * user's damage choice, F-75), Unreal (export_fbx with the recommended Unreal call in CLAUDE.md), Blender or another
  * tool (export_fbx with that tool's preset), or no export. check_quest_budget keeps its Quest 3 defaults only for a

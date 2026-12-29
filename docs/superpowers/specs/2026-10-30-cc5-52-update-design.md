@@ -83,7 +83,7 @@ Changed in 5.2:
 |---|---|
 | FBX import | `import_fbx` (kind prop, of the smoke test's own `export_for_unity` FBX, exported mesh-only, which still carries CC5's one-frame "Default" take) opens window "Import Settings". On 5.13 the same window came even for a Blender cube with no animation at all (F-48), so it is likely asked for every FBX import: "FBX Import Settings / fps / (Project fps: 60) / Extreme discrepancies in project and motion file fps may cause fractional timing or loss of animation data. / Import Settings", with buttons Convert All, Cancel. Unanswered, it blocks the queue: later direct calls get 504. Cancel makes the import fail ("LoadFbxFile reported an error status"). |
 | Layer question | Loading Eyes_01 -> Eyes_02 -> Eyes_02 on CC4 Kevin asked nothing; 5.13 asked "target object layer already exists … Replace / Material Only / Cancel". Two Lower garments in a row asked nothing either: CC5 replaced the first. The Add / Replace question in the 5.2 manual did not appear for bridge loads. |
-| Cloth types | `GetClotheType` now has meaning: Upper 0, Lower 1, Shoes 2, Gloves 3, Accessory 4, Coat 5, UpperUnderwear 6, LowerUnderwear 7. Kevin's Boxers read 7. The custom US_Army_Uniform_Pants read 7 too, so they replace the Boxers and leave Rocker Jeans (1) on: the character wears two pairs of trousers. 5.13 read Boxers as 1. |
+| Cloth types | `GetClotheType` now has meaning: Upper 0, Lower 1, Shoes 2, Gloves 3, Accessory 4, Coat 5, UpperUnderwear 6, LowerUnderwear 7. Kevin's Boxers read 7. The custom Uniform_Pants read 7 too, so they replace the Boxers and leave Rocker Jeans (1) on: the character wears two pairs of trousers. 5.13 read Boxers as 1. |
 | `SetClotheType` | It accepts every value and returns Success. Only Shoes (2), Gloves (3) and Upper (0) stick; everything else becomes Upper (0). |
 | Accessory visibility | `RScene.Hide`/`Show` (what `set_item_visible` uses) is read back correctly by `RIAccessory.IsVisible(time)`. `RIAccessory.SetVisible(time, bool)` returns Success and changes nothing. |
 | Skin weights | `RIAccessory.TransferSkinWeight("Default")` turns a worn accessory (Hat_Brown) into a skinned garment, which then reads type 0. One undo takes it back. No dialog. |
@@ -161,7 +161,7 @@ predate 5.2) removes nothing and adds 23 classes and 36 global functions. Detail
 - Change report (`cc5_changes.py`, `src/change-report.ts`): when a clothing load removes a worn item, the CHECK line
   names both items' cloth types. A load whose new item is typed as underwear while it came from a non-underwear folder
   (Pants, Shirts, Coats…) gets a CHECK line that says so and points to the Cloth Layer Settings tool. The live example is
-  US_Army_Uniform_Pants (LowerUnderwear) replacing the Boxers and leaving the jeans on. The exact rule is left to the
+  Uniform_Pants (LowerUnderwear) replacing the Boxers and leaving the jeans on. The exact rule is left to the
   builder, but that example must be caught. The cloth type must be read in the same main-thread command as the before
   and after reads.
 - New tool `open_cloth_layer_settings`: triggers `qtAllClothLevelAction` and says what to do in the window. Before
