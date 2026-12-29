@@ -1,5 +1,5 @@
 """F-34: a character-content load reads the target character just before and just after LoadFile and reports what
-else changed (Chad, 2026-10-05; P7-3: the US Army uniform pants swapped out CC4 Kevin's Boxers unreported)."""
+else changed (Chad, 2026-10-05; P7-3: a custom uniform pants swapped out CC4 Kevin's Boxers unreported)."""
 from __future__ import annotations
 
 import ast
@@ -298,7 +298,7 @@ class ChangeCheckTest(unittest.TestCase):
         self.rl.RGlobal.BeginAction.side_effect = lambda name: self.events.append(("begin", name))
         self.rl.RGlobal.EndAction.side_effect = lambda: self.events.append(("end",))
         self.rl.RFileIO.LoadFile.side_effect = self._load_file
-        self.file = os.path.join(tempfile.mkdtemp(), "US_Army_Uniform_Pants.ccCloth")
+        self.file = os.path.join(tempfile.mkdtemp(), "Uniform_Pants.ccCloth")
         open(self.file, "wb").close()
 
     def _avatars(self):
@@ -510,7 +510,7 @@ class ChangeCheckTest(unittest.TestCase):
         self.api.remember_cc5_version()
 
     def pants_replace_the_boxers(self, pants):
-        """The live case: US_Army_Uniform_Pants (a FakeCloth) take CC4 Kevin's Boxers off."""
+        """The live case: Uniform_Pants (a FakeCloth) take CC4 Kevin's Boxers off."""
         def change(avatar):
             self.kevin.clothes.clear()
             self.kevin.wear("clothes", pants)

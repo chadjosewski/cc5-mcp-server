@@ -12,7 +12,7 @@ import {
 
 const RED_VELVET = "C:/Templates/Makeup/Lip Makeup/Makeup & SFX/Red Velvet.ccSkinGenPreset";
 const FULL_SKIN = "C:/Templates/SkinGen/Skin/Full Skin/Tan.ccSkinGenPreset";
-const PANTS = "C:/Users/Public/Documents/Reallusion/Reallusion Custom/Cloth/Pants/US_Army_Uniform_Pants.ccCloth";
+const PANTS = "C:/Users/Public/Documents/Reallusion/Reallusion Custom/Cloth/Pants/Uniform_Pants.ccCloth";
 const AFRO = "C:/Templates/Hair/Afro.rlHair";
 const EYES = "C:/Templates/Eye/Eyes_02.ccEye";
 const SHOES = "C:/Templates/Shoes/Boots.ccShoes";
@@ -175,14 +175,14 @@ describe("buildReport: the SkinGen session a SkinGen preset starts (F-91)", () =
 
 describe("buildReport: worn items", () => {
   it("clothing that removed the template's Boxers says CC5 may have swapped them", () => {
-    const r = report(loaded(PANTS, [added("clothing", "US_Army_Uniform_Pants"), removed("clothing", "Boxers")]), PANTS);
+    const r = report(loaded(PANTS, [added("clothing", "Uniform_Pants"), removed("clothing", "Boxers")]), PANTS);
     expect(r.checks).toEqual(["removed Boxers (clothing): CC5 may have swapped it out for this item"]);
-    expect(r.changed).toEqual(["Applied: added US_Army_Uniform_Pants (clothing)"]);
+    expect(r.changed).toEqual(["Applied: added Uniform_Pants (clothing)"]);
     expect(r.notChecked).toEqual([FIT_LINE]);
     expect(r.text).toBe([
       "Compared before and after: 3 worn items, 12 shaping morphs, 30 materials (1.2 s).",
       "CHECK removed Boxers (clothing): CC5 may have swapped it out for this item",
-      "Applied: added US_Army_Uniform_Pants (clothing)",
+      "Applied: added Uniform_Pants (clothing)",
       `NOT CHECKED: ${FIT_LINE}`,
     ].join("\n"));
   });
@@ -211,7 +211,7 @@ describe("buildReport: worn items", () => {
   });
 });
 
-// W5b (live, CC5 5.2): GetClotheType has a meaning now. The custom US Army uniform pants are typed LowerUnderwear, like
+// W5b (live, CC5 5.2): GetClotheType has a meaning now. A custom uniform pants are typed LowerUnderwear, like
 // CC4 Kevin's Boxers, so loading them replaced the Boxers instead of being worn over them, and the jeans stayed on.
 describe("buildReport: cloth types (W5b)", () => {
   const SWAP_BOXERS = "removed Boxers (clothing): CC5 swapped it out for this item (both are LowerUnderwear)";
@@ -220,15 +220,15 @@ describe("buildReport: cloth types (W5b)", () => {
     `${name} is typed ${type} in CC5, but it was loaded from the ${folder} folder: it replaces underwear instead of ` +
     "being worn over it. Fix its type in Window > Cloth Layer Settings (open_cloth_layer_settings).";
   const PANTS_LINE = underwearLine("Pants", "LowerUnderwear", "Pants");
-  const ARMY = [added("clothing", "Pants", "2", 7), removed("clothing", "Boxers", "1", 7)];
+  const UNIFORM_SWAP = [added("clothing", "Pants", "2", 7), removed("clothing", "Boxers", "1", 7)];
 
   it("names CC5 5.2's eight cloth types by their number", () => {
     expect(CLOTH_TYPE_NAMES_52).toEqual(
       ["Upper", "Lower", "Shoes", "Gloves", "Accessory", "Coat", "UpperUnderwear", "LowerUnderwear"]);
   });
 
-  it("names the type in the swap line and flags the pants typed as underwear (the US Army example)", () => {
-    const r = report(loaded(PANTS, ARMY), PANTS);
+  it("names the type in the swap line and flags the pants typed as underwear (the uniform example)", () => {
+    const r = report(loaded(PANTS, UNIFORM_SWAP), PANTS);
     expect(r.checks).toEqual([PANTS_LINE, SWAP_BOXERS]);
     expect(r.changed).toEqual(["Applied: added Pants (clothing)"]);
     expect(r.notChecked).toEqual([FIT_LINE]);
@@ -243,8 +243,8 @@ describe("buildReport: cloth types (W5b)", () => {
 
   it("reads the folder from a Windows path as well as from a forward-slash one", () => {
     const win = PANTS.replace(/\//g, "\\");
-    expect(win).toContain("Cloth\\Pants\\US_Army_Uniform_Pants.ccCloth");
-    expect(report(loaded(win, ARMY), win).checks).toEqual([PANTS_LINE, SWAP_BOXERS]);
+    expect(win).toContain("Cloth\\Pants\\Uniform_Pants.ccCloth");
+    expect(report(loaded(win, UNIFORM_SWAP), win).checks).toEqual([PANTS_LINE, SWAP_BOXERS]);
     const shirt = "D:\\Content\\Shirts\\Undershirt.ccCloth";
     expect(report(loaded(shirt, [added("clothing", "Undershirt", "2", 6)]), shirt).checks)
       .toEqual([underwearLine("Undershirt", "UpperUnderwear", "Shirts")]);
@@ -277,8 +277,8 @@ describe("buildReport: cloth types (W5b)", () => {
     expect(report(loaded(PANTS, [removed("clothing", "Boxers", "1", 7)]), PANTS).checks)
       .toEqual(["removed Boxers (clothing): CC5 may have swapped it out for this item"]);
     // The garment's name goes into the line as it is.
-    expect(report(loaded(PANTS, [added("clothing", "US Army Pants (Camo)", "2", 7)]), PANTS).checks)
-      .toEqual([underwearLine("US Army Pants (Camo)", "LowerUnderwear", "Pants")]);
+    expect(report(loaded(PANTS, [added("clothing", "Uniform Pants (Camo)", "2", 7)]), PANTS).checks)
+      .toEqual([underwearLine("Uniform Pants (Camo)", "LowerUnderwear", "Pants")]);
   });
 
   it("shoes and gloves are clothing loads too", () => {
@@ -346,18 +346,18 @@ describe("buildReport: cloth types (W5b)", () => {
 
   it("keeps the plain lines when the load was not for clothing", () => {
     // An eye or hair load that touched clothing was not a swap for the loaded item; an accessory load keeps today's guess.
-    expect(report(loaded(EYES, ARMY), EYES).checks)
+    expect(report(loaded(EYES, UNIFORM_SWAP), EYES).checks)
       .toEqual(["added Pants (clothing), which this eye load was not for", "removed Boxers (clothing)"]);
-    expect(report(loaded(AFRO, ARMY), AFRO).checks)
+    expect(report(loaded(AFRO, UNIFORM_SWAP), AFRO).checks)
       .toEqual(["added Pants (clothing), which this hair load was not for", "removed Boxers (clothing)"]);
     const glasses = "C:/Templates/Accessory/Glasses.ccAcc";
-    expect(report(loaded(glasses, ARMY), glasses).checks)
+    expect(report(loaded(glasses, UNIFORM_SWAP), glasses).checks)
       .toEqual(["added Pants (clothing), which this accessory load was not for", MAY_HAVE_SWAPPED]);
   });
 
   it("flags nothing for a file whose folder is not known", () => {
-    const bare = "US_Army_Uniform_Pants.ccCloth";
-    const r = report(loaded(bare, ARMY), bare);
+    const bare = "Uniform_Pants.ccCloth";
+    const r = report(loaded(bare, UNIFORM_SWAP), bare);
     expect(r.checks).toEqual([SWAP_BOXERS]);
     expect(r.changed).toEqual(["Applied: added Pants (clothing)"]);
   });

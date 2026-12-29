@@ -114,7 +114,7 @@ describe("job_status", () => {
 
 // F-34: a load that waited on a CC5 question finishes here, so job_status shows load_asset's own reply.
 describe("job_status for a finished load_asset", () => {
-  const PANTS = "C:/c/US_Army_Uniform_Pants.ccCloth";
+  const PANTS = "C:/c/Uniform_Pants.ccCloth";
   const changes = (facts: unknown[]) => ({ complete: true, target: "Kevin", target_is_first: true, elapsed_ms: 300,
     compared: { worn: 2, morphs: 10, materials: 30 }, skipped: 0, truncated: false, facts });
   const PANTS_ADDED = { kind: "worn_added", group: "clothing", id: "13", name: "Pants" };

@@ -363,7 +363,7 @@ function folderUnlessUnderwear(filePath: string): string | undefined {
 
 /**
  * W5b (live, CC5 5.2): a garment typed as underwear that did not come from an Underwear folder. CC5 puts it where the
- * underwear is instead of over it: US_Army_Uniform_Pants, typed LowerUnderwear, took CC4 Kevin's Boxers off and left the
+ * underwear is instead of over it: Uniform_Pants, typed LowerUnderwear, took CC4 Kevin's Boxers off and left the
  * jeans on. A CHECK line for an added garment of such a type; none for any other fact.
  */
 function underwearLine(f: unknown, ctx: FactContext): Line[] {

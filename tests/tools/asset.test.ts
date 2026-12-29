@@ -111,7 +111,7 @@ describe("load_asset handler – success cases", () => {
 
 // F-34: every character-content load is compared before and after in the plugin; load_asset shows the report.
 describe("load_asset – what the load changed (F-34)", () => {
-  const PANTS = "C:/c/US_Army_Uniform_Pants.ccCloth";
+  const PANTS = "C:/c/Uniform_Pants.ccCloth";
   const changes = (facts: unknown[]) => ({ complete: true, target: "Kevin", target_is_first: true, elapsed_ms: 300,
     compared: { worn: 2, morphs: 10, materials: 30 }, skipped: 0, truncated: false, facts });
   const BOXERS = [{ kind: "worn_added", group: "clothing", id: "13", name: "Pants" },

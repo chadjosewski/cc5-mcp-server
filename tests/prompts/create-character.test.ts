@@ -206,7 +206,7 @@ describe("create_character prompt", () => {
     }
   });
 
-  // I-08 (Chad, 2026-10-07): "Quest 3 export is just 1 option. This is not a MilExTS specific tool. This will be
+  // I-08 (Chad, 2026-10-07): "Quest 3 export is just 1 option. This is not a tool for one product. This will be
   // published as a General Use MCP eventually."
   describe("any character, any export target (I-08)", () => {
     it("builds any character and asks for any damage or special looks", () => {

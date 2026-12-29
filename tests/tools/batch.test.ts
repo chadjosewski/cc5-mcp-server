@@ -2009,22 +2009,22 @@ describe("content loads that changed more than they were for (F-34)", () => {
 
   // W5b (live, CC5 5.2): the uniform pants are typed LowerUnderwear, so they took the Boxers off and left the jeans on.
   it("a batch variant with the underwear line fails with CHECK (pants CC5 types as underwear)", async () => {
-    const ARMY_PANTS = "C:/Users/Public/Documents/Reallusion/Reallusion Custom/Cloth/Pants/US_Army_Uniform_Pants.ccCloth";
+    const UNIFORM_PANTS = "C:/Users/Public/Documents/Reallusion/Reallusion Custom/Cloth/Pants/Uniform_Pants.ccCloth";
     started = mockJobs(bridge, {
-      load_asset: (params) => params.file_path === ARMY_PANTS
-        ? { success: true, path: ARMY_PANTS, target: "Old", changes: changes([
+      load_asset: (params) => params.file_path === UNIFORM_PANTS
+        ? { success: true, path: UNIFORM_PANTS, target: "Old", changes: changes([
           { kind: "worn_added", group: "clothing", id: "13", name: "Pants", cloth_type: 7 },
           { kind: "worn_removed", group: "clothing", id: "11", name: "Boxers", cloth_type: 7 }]) }
         : ok,
       export_for_unity: (params) => exported(String(params.character_name)),
     });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const m = await runBatch(bridge as any, { ...input, variants: [{ name: "A", recipe: { assets: [ARMY_PANTS] } }] }, () => undefined, anyFile);
+    const m = await runBatch(bridge as any, { ...input, variants: [{ name: "A", recipe: { assets: [UNIFORM_PANTS] } }] }, () => undefined, anyFile);
     const a = m.variants[0];
-    const underwear = "asset US_Army_Uniform_Pants.ccCloth: Pants is typed LowerUnderwear in CC5, but it was loaded from " +
+    const underwear = "asset Uniform_Pants.ccCloth: Pants is typed LowerUnderwear in CC5, but it was loaded from " +
       "the Pants folder: it replaces underwear instead of being worn over it. Fix its type in Window > Cloth Layer " +
       "Settings (open_cloth_layer_settings).";
-    const swap = "asset US_Army_Uniform_Pants.ccCloth: removed Boxers (clothing): CC5 swapped it out for this item " +
+    const swap = "asset Uniform_Pants.ccCloth: removed Boxers (clothing): CC5 swapped it out for this item " +
       "(both are LowerUnderwear)";
     expect(a.checks).toEqual([underwear, swap]);
     expect(a.ok).toBe(false);

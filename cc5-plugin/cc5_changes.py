@@ -2,7 +2,7 @@
 F-34: a before/after comparison around a character-content load.
 
 Chad (2026-10-05): every preset load is checked before and after and reports what else changed. That is protocol,
-not the agent's judgment, and P7-3 showed clothing does it too (the US Army uniform pants swapped out CC4 Kevin's
+not the agent's judgment, and P7-3 showed clothing does it too (a custom uniform pants swapped out CC4 Kevin's
 Boxers while the recipe said every step succeeded). load_asset reads the target character just before and just after
 RFileIO.LoadFile, in the same main-thread command, and returns the differences as plain facts (`changes`); the MCP
 server (src/change-report.ts) turns them into CHECK / NOT CHECKED lines.

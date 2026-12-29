@@ -193,13 +193,13 @@ of the question (D1, D3) stays for CC5 5.13 and for any load that does ask.
 **V-15: cloth types** · changed
 `RICloth.GetClotheType` now has a meaning: Upper 0, Lower 1, Shoes 2, Gloves 3, Accessory 4, Coat 5, UpperUnderwear 6,
 LowerUnderwear 7. CC4 Kevin's Boxers read 7 (CC5 5.13 read them as 1, and Slim Jeans as 1 too). The custom
-US_Army_Uniform_Pants read 7 as well, so they replaced the Boxers and left Rocker Jeans (1) on: the character wore two
+Uniform_Pants read 7 as well, so they replaced the Boxers and left Rocker Jeans (1) on: the character wore two
 pairs of trousers. The update shows each garment's type in `list_clothes` from 5.20 (`ba04848`); a clothing load's
 change report reads the types in the same command as the load, names a swap's type ("both are LowerUnderwear"), and has
 a CHECK line for a garment typed as underwear that was not loaded from an Underwear folder (`ce71a61`);
 `open_cloth_layer_settings` opens the panel where the user fixes a type (`a67ec41`, V-22).
 Task 18: after `load_asset` of CC4 Kevin.ccAvatar (11.1 s), `list_clothes` listed "- Boxers (ID: ..., type:
-LowerUnderwear)". `load_asset` of `US_Army_Uniform_Pants.ccCloth` (13.2 s) reported exactly "CHECK Pants is typed
+LowerUnderwear)". `load_asset` of `Uniform_Pants.ccCloth` (13.2 s) reported exactly "CHECK Pants is typed
 LowerUnderwear in CC5, but it was loaded from the Pants folder: it replaces underwear instead of being worn over it. Fix
 its type in Window > Cloth Layer Settings (open_cloth_layer_settings)." and "CHECK removed Boxers (clothing): CC5 swapped
 it out for this item (both are LowerUnderwear)". So `GetClotheType` reads the right type in the same command as
@@ -580,7 +580,7 @@ result is in its row. The fixes it led to went in as `06c863c`, `8b6ae05` and `7
 | 4b | `import_fbx` of `C:\CC5Test\inputs\box_01.fbx` (a Blender cube, no AnimationStack): Convert All, or no question at all. Record which | The question came, after 1.27 s. It was answered through the bridge's `/dialog/answer`, to time the record (A2); which button is not recorded, but the import went on, which Cancel would have failed, and finished 18.3 s after the click |
 | 4c | `import_fbx` of an FBX exported with `export_fbx` (Mesh and Motion) after `apply_pose` with a motion file longer than one frame: the question goes to the user. Record the answer path | PASS, with a finding (V-24): without `motion_range` the export's take was one frame long (static); with `motion_range` [0, 60] it was 61 frames. For that FBX `import_fbx` clicked nothing and replied with the question and `FBX_FPS_RULE`; Chad picked Convert All, `answer_cc5_dialog` clicked it, and `job_status` said "Still running", then "Finished (import_fbx)", `answers` [Convert All] |
 | 5a | `list_clothes` on CC4 Kevin shows `type: LowerUnderwear` for the Boxers | PASS: "- Boxers (ID: ..., type: LowerUnderwear)" |
-| 5b | Loading `US_Army_Uniform_Pants.ccCloth` gives the underwear CHECK line and the "(both are LowerUnderwear)" swap line | PASS: both lines, word for word (V-15), in 13.2 s |
+| 5b | Loading `Uniform_Pants.ccCloth` gives the underwear CHECK line and the "(both are LowerUnderwear)" swap line | PASS: both lines, word for word (V-15), in 13.2 s |
 | 6a | ActorMIXER (ask Chad first): a dry run writes nothing and closes the window | PASS: 1.4 s, filled in with the 1.1 defaults and cancelled; no dialog left |
 | 6b | One real create named `ZZ_MCP_Test52b`: the reply lists 24 files | PASS: "24 files written" after 30 s (12 `.ccMixerPreset`, 12 `.ccCustomSlider`) |
 | 6c | A same-name repeat: the overwrite question comes back with `MIXER_OVERWRITE_RULE`. Chad picks the button; Yes keeps the test to its own files | PASS: the question with `MIXER_OVERWRITE_RULE`, and nothing clicked. Chad picked Yes: the 12 presets were written again, and 12 new sliders were written under new timestamps |
