@@ -5,6 +5,8 @@
 
 An MCP (Model Context Protocol) server that lets LLMs like Claude control **Reallusion Character Creator 5** through natural language. Adjust facial features, apply body presets, capture viewport screenshots, load assets, and export FBX files -- all via conversational commands.
 
+This project started from Yuki Tsuruoka's [cc5-mcp-server](https://github.com/mackatwentytsuru/cc5-mcp-server) (v1.1.0, October 2026), released under the MIT license. Chad Josewski added the pipeline tools (Unity export, the Quest budget check, character variants, skin, sculpt and texture round trips), ActorMIXER assets, CC5 dialog handling, bridge jobs and CC5 5.2 support, and most of the current code.
+
 ## Architecture
 
 ```
@@ -532,4 +534,4 @@ POST requests must send `Content-Type: application/json`. All responses follow t
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE): the original project is copyright (c) 2026 Yuki Tsuruoka, and the additions are copyright (c) 2026 Chad Josewski.
