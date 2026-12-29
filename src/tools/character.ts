@@ -69,24 +69,18 @@ export function registerCharacterTools(server: McpServer, bridge: CC5Bridge) {
 
   server.tool(
     "describe_character",
-    "Get a natural language description of the current character's appearance based on active morph values. Useful for understanding what the character looks like before making changes.",
+    "Describe the current character: build from the three build sliders (Body Fat A, Body Thin, Body Muscular A; a template's own shape is a separate identity morph and is not graded), head size, and the clothing, hair and accessories it wears. Skin, eye colour and face shape are not described: look with frame_camera('face') + capture_viewport.",
     {},
     async () => bridgeCall(
-      () => bridge.getAvatarInfo(),
-      (info) => {
+      async () => {
+        const info = await bridge.getAvatarInfo();
+        return { info, worn: info ? await describeWorn(bridge) : "" };
+      },
+      ({ info, worn }) => {
         if (!info) return "No avatar in the scene.";
 
         const morphs = info.active_morphs;
-        const descriptions: string[] = [];
-
-        const fat = morphs["essential body morphs/pack_full_body1"] ?? morphs["cc embed morphs/embed_full_body3"] ?? 0;
-        const thin = morphs["cc embed morphs/embed_full_body5"] ?? 0;
-        const muscular = morphs["cc embed morphs/embed_full_body6"] ?? morphs["essential body morphs/pack_full_body4"] ?? 0;
-
-        if (muscular > 0.5) descriptions.push("muscular build");
-        else if (fat > 0.5) descriptions.push("heavy build");
-        else if (thin > 0.5) descriptions.push("slim build");
-        else descriptions.push("average build");
+        const descriptions: string[] = [describeBuild(morphs)];
 
         const headScale = morphs["cc embed morphs/embed_full_head9"] ?? 0;
         if (headScale > 0.5) descriptions.push("larger head");
@@ -95,6 +89,7 @@ export function registerCharacterTools(server: McpServer, bridge: CC5Bridge) {
         const morphCount = Object.keys(morphs).length;
         let text = `Character: ${info.name}\n`;
         text += `Description: ${descriptions.join(", ")}\n`;
+        text += worn;
         text += `Total active morphs: ${morphCount}\n\nDetailed morph values:\n`;
         for (const [id, value] of Object.entries(morphs)) {
           text += `  ${id}: ${(value * 100).toFixed(0)}%\n`;
@@ -103,4 +98,49 @@ export function registerCharacterTools(server: McpServer, bridge: CC5Bridge) {
       },
     )
   );
+}
+
+/**
+ * The build from the three build sliders. Live (F-17): heavy at 50% (Body Fat A 0.35) read "average build"; now a
+ * slider that leads the others reads "slightly ...". Live (F-60): the old "no body-shape slider set: the template's
+ * own build" was also printed for small and negative values and above a template's identity morph, so the
+ * wording now says only what the sliders show, and names a negative slider. A template's own shape is not graded.
+ */
+export function describeBuild(morphs: Record<string, number>): string {
+  // Whole percent before any threshold: CC5 sends float32 weights (0.4 arrives as 0.4000000059604645), so a 10% gap
+  // must not depend on rounding noise.
+  const pct = (v: number | undefined) => Math.round((v ?? 0) * 100);
+  const shapes: Array<[string, string, number]> = [
+    ["muscular", "Body Muscular A", pct(morphs["cc embed morphs/embed_full_body6"] ?? morphs["essential body morphs/pack_full_body4"])],
+    ["heavy", "Body Fat A", pct(morphs["essential body morphs/pack_full_body1"] ?? morphs["cc embed morphs/embed_full_body3"])],
+    ["slim", "Body Thin", pct(morphs["cc embed morphs/embed_full_body5"])],
+  ];
+  if (shapes.every(([, , v]) => v === 0)) {
+    return "build not graded: the build sliders are not set (a template's own shape comes from its identity morph)";
+  }
+  const negatives = shapes.filter(([, , v]) => v <= -15).map(([, label, v]) => `${label} at ${v}%`);
+  const note = negatives.length ? ` (${negatives.join(", ")})` : "";
+  const [[name, label, top], [name2, label2, second], [, , third]] = [...shapes].sort((a, b) => b[2] - a[2]);
+  if (top < 15) return `average build${note || " (build sliders below 15%)"}`;
+  const degree = top > 50 ? "" : "slightly ";
+  if (top - second >= 10) return `${degree}${name} build${note}`;
+  // All three close together, e.g. the average preset (30% each).
+  if (top - third < 10) return `average build${note}`;
+  // A runner-up under the 15% floor is not a build trait (alone it reads "below 15%").
+  if (second < 15) return `${degree}${name} build${note}`;
+  // Two close together above the third: both are named (Muscular 100% with Fat 100% used to read "average build").
+  return `${degree}${name}, ${name2} build (${[`${label} ${top}%`, `${label2} ${second}%`, ...negatives].join(", ")})`;
+}
+
+/** "Wearing / Hair / Accessories" lines; a list CC5 could not give is left out rather than failing the description. */
+async function describeWorn(bridge: CC5Bridge): Promise<string> {
+  const names = async (load: () => Promise<Array<{ name: string }>>) => {
+    try { return (await load()).map((i) => i.name); } catch { return null; }
+  };
+  const [clothes, hair, accessories] = await Promise.all([
+    names(() => bridge.listClothes()), names(() => bridge.listHair()), names(() => bridge.listAccessories()),
+  ]);
+  const line = (label: string, items: string[] | null) =>
+    items === null ? "" : `${label}: ${items.length ? items.join(", ") : "none"}\n`;
+  return line("Wearing", clothes) + line("Hair", hair) + line("Accessories", accessories);
 }

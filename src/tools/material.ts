@@ -5,7 +5,47 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CC5Bridge } from "../cc5-bridge.js";
+import type { ShaderParameters } from "../types.js";
 import { bridgeCall } from "../util.js";
+
+/** Said in both shader tools' descriptions (F-69). */
+const NOT_SETTINGS =
+  "Parameters CC5 returns no value for and the shader's padding entries are listed apart: they are not settings.";
+
+/**
+ * A shader value as both shader tools and set_skin_shader (src/tools/skin.ts) show it: at most 4 decimals, as the
+ * plugin rounds morph and expression weights (F-13, F-62). CC5 keeps float32 (F-102, live: RootColor 0.02 came back as
+ * 0.019999999552965164), and the set reply and the read show the same digits.
+ */
+export function shaderValue(value: unknown): string {
+  return typeof value === "number" && Number.isFinite(value) ? String(Number(value.toFixed(4))) : String(value);
+}
+
+/** A plugin result's notes, in their order (strings only: the result is JSON from another process). */
+function resultNotes(result: unknown): string[] {
+  const notes = typeof result === "object" && result !== null ? (result as { notes?: unknown }).notes : undefined;
+  return Array.isArray(notes) ? notes.filter((n): n is string => typeof n === "string") : [];
+}
+
+/**
+ * get_shader_parameters' line naming the entries that are not settings (F-69), or null when there are none or the
+ * plugin is older than the lists.
+ */
+function leftOutLine(result: ShaderParameters): string | null {
+  const noValue = result.no_value ?? [];
+  const filler = result.filler ?? [];
+  const unreadable = result.unreadable ?? [];
+  const parts: string[] = [];
+  if (noValue.length > 0) {
+    const why = noValue.length === 1 ? "it, so it cannot" : "them, so they cannot";
+    parts.push(`${noValue.join(", ")} (CC5 returns no value for ${why} be set)`);
+  }
+  if (filler.length > 0) parts.push(`${filler.join(", ")} (shader padding)`);
+  if (unreadable.length > 0) {
+    parts.push(`${unreadable.join(", ")} (CC5 could not read ${unreadable.length === 1 ? "it" : "them"})`);
+  }
+  return parts.length > 0 ? `Left out (not settings): ${parts.join("; ")}` : null;
+}
 
 export function registerMaterialTools(server: McpServer, bridge: CC5Bridge) {
   server.tool(
@@ -42,7 +82,10 @@ export function registerMaterialTools(server: McpServer, bridge: CC5Bridge) {
       () => bridge.getDiffuseColor(mesh_name, material_name),
       (color) => {
         if (color.error) return `Failed: ${color.error}`;
-        return `Diffuse color of ${mesh_name}/${material_name}: RGB(${color.r.toFixed(3)}, ${color.g.toFixed(3)}, ${color.b.toFixed(3)})`;
+        // F-90 (review #0): a colour the bridge set since CC5 last rendered comes from the bridge's record, with a note
+        // saying so (cc5_api.DIFFUSE_FROM_RECORD), because CC5's own read may still give the colour from before.
+        return [`Diffuse color of ${mesh_name}/${material_name}: RGB(${color.r.toFixed(3)}, ${color.g.toFixed(3)}, ` +
+          `${color.b.toFixed(3)})`, ...resultNotes(color)].join("\n");
       },
     )
   );
@@ -67,7 +110,7 @@ export function registerMaterialTools(server: McpServer, bridge: CC5Bridge) {
 
   server.tool(
     "get_material_properties",
-    "Get opacity, glossiness, and specular values of a material. Use get_material_info first to find valid mesh and material names.",
+    "Get opacity, glossiness, and specular values of a material, each 0.0-1.0 (the same scale the set_material_* tools take). Use get_material_info first to find valid mesh and material names.",
     {
       mesh_name: z.string().max(256).describe("Mesh name (from get_material_info)"),
       material_name: z.string().max(256).describe("Material name (from get_material_info)"),
@@ -103,7 +146,7 @@ export function registerMaterialTools(server: McpServer, bridge: CC5Bridge) {
 
   server.tool(
     "set_material_glossiness",
-    "Set the glossiness of a material (0.0 = matte, 1.0 = glossy). Use get_material_info first to find valid mesh and material names.",
+    "Set the legacy (non-PBR) glossiness weight of a material (0.0 = matte, 1.0 = glossy). CC5 materials are PBR: on Digital Human skin this barely shows. To make skin shinier or more matte, use set_skin_shader with 'Original Roughness Strength' (lower = shinier) instead. Use get_material_info first to find valid mesh and material names.",
     {
       mesh_name: z.string().max(256).describe("Mesh name (from get_material_info)"),
       material_name: z.string().max(256).describe("Material name (from get_material_info)"),
@@ -119,7 +162,7 @@ export function registerMaterialTools(server: McpServer, bridge: CC5Bridge) {
 
   server.tool(
     "set_material_specular",
-    "Set the specular weight of a material (0.0 = no specular, 1.0 = full specular). Use get_material_info first to find valid mesh and material names.",
+    "Set the legacy (non-PBR) specular weight of a material (0.0 = no specular, 1.0 = full specular). It only changes the highlight, barely visible on Digital Human skin, and live CC5 5.13 sometimes kept an earlier value: read it back with get_material_properties. For skin shine use set_skin_shader ('Original Roughness Strength', lower = shinier). Use get_material_info first to find valid mesh and material names.",
     {
       mesh_name: z.string().max(256).describe("Mesh name (from get_material_info)"),
       material_name: z.string().max(256).describe("Material name (from get_material_info)"),
@@ -135,7 +178,7 @@ export function registerMaterialTools(server: McpServer, bridge: CC5Bridge) {
 
   server.tool(
     "get_shader_parameters",
-    "Get the Digital Human Shader parameters for a material (skin roughness scales, SSS radius/falloff/IOR, micronormal strength, specular, etc.). Each value is a list of floats. Use get_material_info first for valid mesh/material names, then set_shader_parameter to change one.",
+    `Get the Digital Human Shader parameters for a material (skin roughness scales, SSS radius/falloff/IOR, micronormal strength, specular, etc.). Each value is a list of floats. ${NOT_SETTINGS} Use get_material_info first for valid mesh/material names, then set_shader_parameter to change one.`,
     {
       mesh_name: z.string().max(256).describe("Mesh name (from get_material_info)"),
       material_name: z.string().max(256).describe("Material name (from get_material_info)"),
@@ -146,16 +189,18 @@ export function registerMaterialTools(server: McpServer, bridge: CC5Bridge) {
         if (!result.success) return `Failed: ${result.error}`;
         const params = result.parameters ?? {};
         const names = Object.keys(params);
-        if (names.length === 0) return `${result.material ?? material_name}: no shader parameters (shader: ${result.shader ?? "unknown"}).`;
-        const lines = names.map(n => `  - ${n} = [${params[n].map(v => v.toFixed(3)).join(", ")}]`);
-        return `Shader '${result.shader ?? "?"}' on ${result.mesh ?? mesh_name}/${result.material ?? material_name} (${names.length} params):\n${lines.join("\n")}`;
+        const leftOut = leftOutLine(result);
+        const tail = leftOut ? `\n${leftOut}` : "";
+        if (names.length === 0) return `${result.material ?? material_name}: no shader parameters (shader: ${result.shader ?? "unknown"}).${tail}`;
+        const lines = names.map(n => `  - ${n} = [${params[n].map(shaderValue).join(", ")}]`);
+        return `Shader '${result.shader ?? "?"}' on ${result.mesh ?? mesh_name}/${result.material ?? material_name} (${names.length} params):\n${lines.join("\n")}${tail}`;
       },
     )
   );
 
   server.tool(
     "set_shader_parameter",
-    "Set one Digital Human Shader parameter on a material. Examples: 'Micro Roughness Scale' (skin shininess), 'SSS Radius'/'SSS Falloff' (subsurface scatter), 'MicroNormal Strength' (pore detail), '_Specular'. Discover names + current values with get_shader_parameters; the value list length must match the parameter.",
+    `Set one Digital Human Shader parameter on a material. Examples: 'Micro Roughness Scale' (skin shininess), 'SSS Radius'/'SSS Falloff' (subsurface scatter), 'MicroNormal Strength' (pore detail), '_Specular'. Discover names + current values with get_shader_parameters; the value list length must match the parameter. ${NOT_SETTINGS}`,
     {
       mesh_name: z.string().max(256).describe("Mesh name (from get_material_info)"),
       material_name: z.string().max(256).describe("Material name (from get_material_info)"),
@@ -165,7 +210,7 @@ export function registerMaterialTools(server: McpServer, bridge: CC5Bridge) {
     async ({ mesh_name, material_name, parameter_name, values }) => bridgeCall(
       () => bridge.setShaderParameter(mesh_name, material_name, parameter_name, values),
       (result) => result.success
-        ? `${result.mesh ?? mesh_name}/${result.material ?? material_name} '${result.parameter ?? parameter_name}' set to [${(result.values ?? values).join(", ")}]`
+        ? `${result.mesh ?? mesh_name}/${result.material ?? material_name} '${result.parameter ?? parameter_name}' set to [${(result.values ?? values).map(shaderValue).join(", ")}]`
         : `Failed: ${result.error}`,
     )
   );

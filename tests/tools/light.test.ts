@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
+import { BridgeUnreachableError } from "../../src/cc5-bridge.js";
 import { registerLightTools } from "../../src/tools/light.js";
 import { createMockBridge, SUCCESS, FAILURE } from "../helpers/mock-bridge.js";
 import type { MockBridge } from "../helpers/mock-bridge.js";
@@ -157,7 +158,7 @@ describe("get_lights handler", () => {
   });
 
   it("returns bridge error text when bridge throws (does not propagate)", async () => {
-    bridge.getLights.mockRejectedValue(new Error("bridge down"));
+    bridge.getLights.mockRejectedValue(new BridgeUnreachableError("bridge down"));
     const handler = server.getRegisteredTool("get_lights");
     const result = await handler({});
     expect(result.content[0].text).toContain("CC5 bridge error: bridge down");
@@ -218,7 +219,7 @@ describe("set_light_color handler", () => {
   });
 
   it("returns bridge error text when bridge throws (does not propagate)", async () => {
-    bridge.setLightColor.mockRejectedValue(new Error("network error"));
+    bridge.setLightColor.mockRejectedValue(new BridgeUnreachableError("network error"));
     const handler = server.getRegisteredTool("set_light_color");
     const result = await handler({ light_name: "KeyLight", r: 1.0, g: 0.0, b: 0.0 });
     expect(result.content[0].text).toContain("CC5 bridge error: network error");
@@ -290,10 +291,10 @@ describe("set_light_shadow handler", () => {
   });
 
   it("returns failure message on bridge-side validation error", async () => {
-    bridge.setLightShadow.mockResolvedValue({ success: false, error: "Provide cast_shadow and/or darken_strength" });
+    bridge.setLightShadow.mockResolvedValue({ success: false, error: "Light not found: KeyLight" });
     const handler = server.getRegisteredTool("set_light_shadow");
-    const result = await handler({ light_name: "KeyLight" });
-    expect(result.content[0].text).toBe("Failed: Provide cast_shadow and/or darken_strength");
+    const result = await handler({ light_name: "KeyLight", cast_shadow: true });
+    expect(result.content[0].text).toBe("Failed: Light not found: KeyLight");
   });
 
   it("returns bridge error text when bridge throws (does not propagate)", async () => {
@@ -391,5 +392,24 @@ describe("set_ibl handler", () => {
     const handler = server.getRegisteredTool("set_ibl");
     const result = await handler({ enable: true });
     expect(result.content[0].text).toContain("CC5 bridge error: bridge down");
+  });
+});
+
+describe("get_visual_settings IBL image (F-24)", () => {
+  it("reports the IBL image this bridge loaded, labelled as such", async () => {
+    bridge.getVisualSettings.mockResolvedValue({ success: true, ambient: null, ibl_enabled: true,
+      ibl_image_loaded_by_bridge: "C:/hdri/studio.hdr" });
+    const r = await server.getRegisteredTool("get_visual_settings")({});
+    expect(r.content[0].text).toBe("IBL: on\nIBL image last loaded by set_ibl: C:/hdri/studio.hdr " +
+      "(CC5 cannot report the current image; it may since have been undone or replaced in CC5)");
+  });
+});
+
+describe("set_light_shadow with nothing to change (F-27)", () => {
+  it("is refused without calling CC5", async () => {
+    const r = await server.getRegisteredTool("set_light_shadow")({ light_name: "Key" });
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).toBe("Give cast_shadow, darken_strength or both: there is nothing to change.");
+    expect(bridge.setLightShadow).not.toHaveBeenCalled();
   });
 });

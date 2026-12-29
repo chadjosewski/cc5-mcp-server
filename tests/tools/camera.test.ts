@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
+import { BridgeUnreachableError } from "../../src/cc5-bridge.js";
 import { registerCameraTools } from "../../src/tools/camera.js";
 import { createMockBridge, SUCCESS, FAILURE } from "../helpers/mock-bridge.js";
 import type { MockBridge } from "../helpers/mock-bridge.js";
@@ -112,7 +113,7 @@ describe("get_camera_info handler", () => {
   });
 
   it("returns bridge error text when bridge throws (does not propagate)", async () => {
-    bridge.getCameraInfo.mockRejectedValue(new Error("bridge down"));
+    bridge.getCameraInfo.mockRejectedValue(new BridgeUnreachableError("bridge down"));
     const handler = server.getRegisteredTool("get_camera_info");
     const result = await handler({});
     expect(result.content[0].text).toContain("CC5 bridge error: bridge down");
@@ -156,7 +157,7 @@ describe("set_camera_focal_length handler", () => {
   });
 
   it("returns bridge error text when bridge throws (does not propagate)", async () => {
-    bridge.setCameraFocalLength.mockRejectedValue(new Error("connection lost"));
+    bridge.setCameraFocalLength.mockRejectedValue(new BridgeUnreachableError("connection lost"));
     const handler = server.getRegisteredTool("set_camera_focal_length");
     const result = await handler({ focal_length: 50 });
     expect(result.content[0].text).toContain("CC5 bridge error: connection lost");
@@ -169,5 +170,28 @@ describe("set_camera_focal_length handler", () => {
     const handler = server.getRegisteredTool("set_camera_focal_length");
     const result = await handler({ focal_length: 35 });
     expect(result.content[0].text).toBe("Camera focal length set to 35mm");
+  });
+});
+
+describe("frame_camera frames a character (F-45)", () => {
+  it("passes the target and names the framed character", async () => {
+    bridge.frameCamera.mockResolvedValue({ success: true, view: "home", framed: "Kevin" });
+    const result = await server.getRegisteredTool("frame_camera")({ view: "home", target: "Kevin" });
+    expect(bridge.frameCamera).toHaveBeenCalledWith("home", "Kevin");
+    expect(result.content[0].text).toBe("Camera framed to 'home' view of Kevin.");
+  });
+
+  it("says that CC5 frames the selection, so the character is selected for the move", () => {
+    const description = server.tool.mock.calls.find((c) => c[0] === "frame_camera")?.[1] as string;
+    expect(description).toContain("CC5 frames the selected object");
+  });
+});
+
+describe("frame_camera points fit checks to check_fit (F-44)", () => {
+  it("names check_fit instead of suggesting several views by hand", () => {
+    const description = server.tool.mock.calls.find((c) => c[0] === "frame_camera")?.[1] as string;
+    expect(description).toContain("check_fit");
+    expect(description).toContain("CC5 frames the selected object");
+    expect(description).not.toContain("several views together");
   });
 });

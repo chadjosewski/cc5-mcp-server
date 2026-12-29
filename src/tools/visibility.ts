@@ -10,16 +10,17 @@ import { bridgeCall } from "../util.js";
 export function registerVisibilityTools(server: McpServer, bridge: CC5Bridge) {
   server.tool(
     "set_item_visible",
-    "Show or hide a scene item (clothing, hair, accessory, prop, light) by name. Use list_clothes, list_hair, list_accessories, or get_scene_objects to find item names.",
+    "Show or hide a scene item (clothing, hair, accessory, prop, light, camera) by name. Use list_clothes, list_hair, list_accessories, or get_scene_objects to find item names. CC5 confirms props and, on CC5 5.2, accessories; worn clothing, hair, lights and the camera cannot be read back.",
     {
       item_name: z.string().max(256).describe("Name of the item to show/hide"),
       visible: z.boolean().describe("true to show, false to hide"),
     },
     async ({ item_name, visible }) => bridgeCall(
       () => bridge.setItemVisible(item_name, visible),
-      (result) => result.success
-        ? `Item '${result.item ?? item_name}' is now ${result.visible ? "visible" : "hidden"}`
-        : `Failed: ${result.error}`,
+      (result) => !result.success ? `Failed: ${result.error}`
+        : [`Item '${result.item ?? item_name}' set to ${result.visible ? "visible" : "hidden"}` +
+            (result.verified === true ? " (CC5 confirms)." : "."),
+           ...(result.notes ?? [])].join("\n"),
     )
   );
 

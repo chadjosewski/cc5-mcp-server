@@ -4,8 +4,11 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { CC5Bridge } from "../src/cc5-bridge.js";
+import type { MockInstance } from "vitest";
+import { CC5Bridge, BridgeHttpError, BridgeTimeoutError, BridgeUnreachableError } from "../src/cc5-bridge.js";
 import type {
+  ApiInfo,
+  HealthInfo,
   CC5Response,
   CC5Avatar,
   AvatarInfo,
@@ -16,7 +19,6 @@ import type {
   MaterialInfo,
   DiffuseColor,
   SetDiffuseColorResult,
-  CreateActorMixerResult,
 } from "../src/types.js";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -114,40 +116,131 @@ describe("CC5Bridge constructor", () => {
   });
 });
 
-// ── healthCheck ───────────────────────────────────────────────────────────────
+// ── getHealth ─────────────────────────────────────────────────────────────────
 
-describe("CC5Bridge.healthCheck", () => {
-  it("returns true when the bridge responds successfully", async () => {
-    mockFetch<{ status: string }>({ result: { status: "ok" } });
-    const result = await bridge.healthCheck();
-    expect(result).toBe(true);
+describe("CC5Bridge.getHealth", () => {
+  // A failed /health is logged to stderr (stdout is the MCP channel); keep it out of the test output.
+  let errorLog: MockInstance;
+  beforeEach(() => {
+    errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    errorLog.mockRestore();
   });
 
-  it("returns false when fetch throws a network error", async () => {
+  it("returns the /health result", async () => {
+    const health: HealthInfo = { status: "ok", cc5_version: [5, 20, 2228] };
+    mockFetch<HealthInfo>({ result: health });
+    expect(await bridge.getHealth()).toEqual(health);
+  });
+
+  it("returns what an older plugin sends: no cc5_version key at all, which is not the same as null", async () => {
+    mockFetch<HealthInfo>({ result: { status: "ok", service: "cc5-mcp-bridge", version: "1.1.0" } });
+    const old = await bridge.getHealth();
+    expect(old).toEqual({ status: "ok", service: "cc5-mcp-bridge", version: "1.1.0" });
+    expect(old).not.toHaveProperty("cc5_version");
+    mockFetch<HealthInfo>({ result: { status: "ok", cc5_version: null } });
+    expect((await bridge.getHealth())?.cc5_version).toBeNull();
+  });
+
+  it("returns null when the bridge is down, and logs it to stderr", async () => {
     mockFetchError("ECONNREFUSED");
-    const result = await bridge.healthCheck();
-    expect(result).toBe(false);
+    expect(await bridge.getHealth()).toBeNull();
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining("getHealth failed"), expect.any(Error));
   });
 
-  it("returns false when the server returns a non-200 status", async () => {
+  it("returns null when the server returns a non-200 status", async () => {
     mockFetchHttpError(503, "Service Unavailable");
-    const result = await bridge.healthCheck();
-    expect(result).toBe(false);
+    expect(await bridge.getHealth()).toBeNull();
   });
 
-  it("returns false when the response contains an error field", async () => {
+  it("returns null when the response contains an error field", async () => {
     mockFetch({ error: "CC5 not ready" });
-    const result = await bridge.healthCheck();
-    expect(result).toBe(false);
+    expect(await bridge.getHealth()).toBeNull();
   });
 
   it("calls GET /health", async () => {
-    mockFetch<{ status: string }>({ result: { status: "ok" } });
-    await bridge.healthCheck();
+    mockFetch<HealthInfo>({ result: { status: "ok" } });
+    await bridge.getHealth();
     expect(vi.mocked(fetch)).toHaveBeenCalledWith(
       "http://localhost:5101/health",
       expect.objectContaining({ method: "GET" })
     );
+  });
+});
+
+// ── getApiInfo ────────────────────────────────────────────────────────────────
+
+/** A bridge that never answers: the request ends only when the client aborts it, as on a timeout. */
+function mockFetchHangsUntilAborted(): void {
+  vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+    init.signal?.addEventListener("abort", () => reject(new DOMException("This operation was aborted", "AbortError")));
+  })));
+}
+
+describe("CC5Bridge.getApiInfo", () => {
+  const api: ApiInfo = {
+    service: "cc5-mcp-bridge", version: "1.1.0", cc5_version: [5, 20, 2228], cc5_edition: "CC5PIPE",
+  };
+
+  it("returns the /api result", async () => {
+    mockFetch<ApiInfo>({ result: api });
+    expect(await bridge.getApiInfo()).toEqual(api);
+  });
+
+  it("calls GET /api and sends the bridge token (the edition is only for its holder)", async () => {
+    vi.stubEnv("CC5_BRIDGE_TOKEN", "t0k");
+    try {
+      const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ result: api }), { status: 200 }));
+      vi.stubGlobal("fetch", fetchMock);
+      await bridge.getApiInfo();
+      expect(fetchMock.mock.calls[0][0]).toBe("http://localhost:5101/api");
+      const init = fetchMock.mock.calls[0][1] as RequestInit;
+      expect(init.method).toBe("GET");
+      expect((init.headers as Record<string, string>)["X-CC5-Token"]).toBe("t0k");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("throws as every other request does: a refused token, an HTTP error, a failed connection", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 401 })));
+    await expect(bridge.getApiInfo()).rejects.toThrow(/token/i);
+    mockFetchHttpError(500, "Internal Server Error");
+    await expect(bridge.getApiInfo()).rejects.toBeInstanceOf(BridgeHttpError);
+    mockFetchError("ECONNREFUSED");
+    await expect(bridge.getApiInfo()).rejects.toBeInstanceOf(BridgeUnreachableError);
+  });
+
+  it("gives up after 3 s unless it is given another time, so a busy CC5 cannot hold a quick check", async () => {
+    // Starts the call and tracks whether it has settled yet, and with which error.
+    const watch = (call: Promise<unknown>) => {
+      const state = { settled: false, error: undefined as unknown };
+      const finished = call
+        .then(() => undefined, (err: unknown) => { state.error = err; })
+        .then(() => { state.settled = true; });
+      return { state, finished };
+    };
+    vi.useFakeTimers();
+    try {
+      mockFetchHangsUntilAborted();
+      const byDefault = watch(bridge.getApiInfo());
+      await vi.advanceTimersByTimeAsync(2999);
+      expect(byDefault.state.settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await byDefault.finished;
+      expect(byDefault.state.error).toBeInstanceOf(BridgeTimeoutError);
+      expect((byDefault.state.error as Error).message).toContain("within 3s");
+
+      const shorter = watch(bridge.getApiInfo(500));
+      await vi.advanceTimersByTimeAsync(499);
+      expect(shorter.state.settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await shorter.finished;
+      expect(shorter.state.error).toBeInstanceOf(BridgeTimeoutError);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -390,6 +483,24 @@ describe("CC5Bridge.setMultipleMorphs", () => {
   });
 });
 
+// ── browseContent ─────────────────────────────────────────────────────────────
+
+describe("CC5Bridge.browseContent", () => {
+  it("sends the search words so CC5 filters before its 200-file cap", async () => {
+    mockFetch<string[]>({ result: [] });
+    await bridge.browseContent("cloth_upper", "camo jacket");
+    const body = JSON.parse((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body as string);
+    expect(body).toEqual({ folder_type: "cloth_upper", query: "camo jacket" });
+  });
+
+  it("sends only the folder type when there is no query", async () => {
+    mockFetch<string[]>({ result: [] });
+    await bridge.browseContent("shoes");
+    const body = JSON.parse((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body as string);
+    expect(body).toEqual({ folder_type: "shoes" });
+  });
+});
+
 // ── loadAsset ─────────────────────────────────────────────────────────────────
 
 describe("CC5Bridge.loadAsset", () => {
@@ -403,6 +514,13 @@ describe("CC5Bridge.loadAsset", () => {
         body: JSON.stringify({ file_path: "C:/Assets/MyChar.iAvatar" }),
       })
     );
+  });
+
+  it("sends target only when given", async () => {
+    mockFetch<OperationResult>({ result: { success: true, target: "Kevin" } });
+    await bridge.loadAsset("C:/e/Green.ccEye", "Kevin");
+    const body = JSON.parse((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body as string);
+    expect(body).toEqual({ file_path: "C:/e/Green.ccEye", target: "Kevin" });
   });
 
   it("returns success on successful load", async () => {
@@ -421,6 +539,212 @@ describe("CC5Bridge.loadAsset", () => {
   it("throws on network error", async () => {
     mockFetchError("connection refused");
     await expect(bridge.loadAsset("C:/file.iAvatar")).rejects.toThrow("connection refused");
+  });
+});
+
+// ── loadTexture ───────────────────────────────────────────────────────────────
+
+describe("CC5Bridge.loadTexture", () => {
+  it("sends no strength key when none is given", async () => {
+    mockFetch<OperationResult>({ result: { success: true } });
+    await bridge.loadTexture("CC_Base_Body", "Std_Skin_Body", "normal", "C:/t/n.png");
+    const call = vi.mocked(fetch).mock.calls[0];
+    expect(call[0]).toBe("http://localhost:5101/pipeline/load_texture");
+    const body = JSON.parse((call[1] as RequestInit).body as string);
+    expect(body).toEqual({ mesh_name: "CC_Base_Body", material_name: "Std_Skin_Body", channel: "normal", image_path: "C:/t/n.png" });
+    expect(body).not.toHaveProperty("strength");
+  });
+
+  it("sends the diffuse_blend strength when given, and returns the read-back", async () => {
+    mockFetch({ result: { success: true, strength: 0.3, read: 0, stale: true } });
+    const r = await bridge.loadTexture("CC_Base_Body", "Std_Skin_Leg", "diffuse_blend", "C:/t/o.png", 30);
+    const body = JSON.parse((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body as string);
+    expect(body).toEqual({ mesh_name: "CC_Base_Body", material_name: "Std_Skin_Leg", channel: "diffuse_blend",
+      image_path: "C:/t/o.png", strength: 30 });
+    expect(r).toEqual({ success: true, strength: 0.3, read: 0, stale: true });
+  });
+
+  it("sends a strength of 0, which hides the layer", async () => {
+    mockFetch<OperationResult>({ result: { success: true } });
+    await bridge.loadTexture("CC_Base_Body", "Std_Skin_Leg", "diffuse_blend", "C:/t/o.png", 0);
+    const body = JSON.parse((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body as string);
+    expect(body.strength).toBe(0);
+  });
+});
+
+// ── selection ─────────────────────────────────────────────────────────────────
+
+describe("CC5Bridge selection", () => {
+  it("selectObjects sends POST /scene/select with names and add", async () => {
+    mockFetch<OperationResult>({ result: { success: true, selected: [] } });
+    await bridge.selectObjects(["Kevin"], true);
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith(
+      "http://localhost:5101/scene/select",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ names: ["Kevin"], add: true }) })
+    );
+  });
+
+  it("selectObjects defaults add to false", async () => {
+    mockFetch<OperationResult>({ result: { success: true, selected: [] } });
+    await bridge.selectObjects(["Kevin"]);
+    const body = JSON.parse((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body as string);
+    expect(body).toEqual({ names: ["Kevin"], add: false });
+  });
+
+  it("getSelection and clearSelection use their routes", async () => {
+    mockFetch<OperationResult>({ result: { success: true, selected: [] } });
+    await bridge.getSelection();
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe("http://localhost:5101/scene/selection");
+    mockFetch<OperationResult>({ result: { success: true, selected: [] } });
+    await bridge.clearSelection();
+    expect(vi.mocked(fetch).mock.calls.at(-1)?.[0]).toBe("http://localhost:5101/scene/selection/clear");
+  });
+});
+
+// ── transferSkinWeights ───────────────────────────────────────────────────────
+
+describe("CC5Bridge.transferSkinWeights", () => {
+  const sentBody = () => JSON.parse((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body as string);
+
+  it("sends POST /scene/transfer_skin_weights with the item name and nothing else by default", async () => {
+    mockFetch({ result: { success: true, item: "Hat_Brown", template: "Default", group: "clothing", notes: [] } });
+    const r = await bridge.transferSkinWeights("Hat_Brown");
+    const call = vi.mocked(fetch).mock.calls[0];
+    expect(call[0]).toBe("http://localhost:5101/scene/transfer_skin_weights");
+    expect((call[1] as RequestInit).method).toBe("POST");
+    expect(sentBody()).toEqual({ item_name: "Hat_Brown" });
+    expect(r).toEqual({ success: true, item: "Hat_Brown", template: "Default", group: "clothing", notes: [] });
+  });
+
+  it("sends the template and open_window when they are given, false included", async () => {
+    mockFetch({ result: { success: true } });
+    await bridge.transferSkinWeights("Work_Glove", "Gloves", false);
+    expect(sentBody()).toEqual({ item_name: "Work_Glove", template: "Gloves", open_window: false });
+    mockFetch({ result: { success: true } });
+    await bridge.transferSkinWeights("Hat_Brown", undefined, true);
+    expect(sentBody()).toEqual({ item_name: "Hat_Brown", open_window: true });
+  });
+
+  it("throws the plugin's refusal as its own text (the bridge answers it with 400)", async () => {
+    mockFetchHttpError(400, JSON.stringify({ success: false, error: "Hair has no skin-weight transfer in CC5." }));
+    await expect(bridge.transferSkinWeights("Bob")).rejects.toThrow("Hair has no skin-weight transfer in CC5.");
+  });
+});
+
+// ── openAiMeshGenerator, listAiMeshes ─────────────────────────────────────────
+
+describe("CC5Bridge.openAiMeshGenerator", () => {
+  const sentBody = () => JSON.parse((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body as string);
+
+  it("sends POST /builder/ai_mesh/open with an empty body by default", async () => {
+    mockFetch({ result: { success: true, queue: false, object_name: "qtAiMeshMenuDlgAction", notes: [] } });
+    const r = await bridge.openAiMeshGenerator();
+    const call = vi.mocked(fetch).mock.calls[0];
+    expect(call[0]).toBe("http://localhost:5101/builder/ai_mesh/open");
+    expect((call[1] as RequestInit).method).toBe("POST");
+    expect(sentBody()).toEqual({});
+    expect(r).toEqual({ success: true, queue: false, object_name: "qtAiMeshMenuDlgAction", notes: [] });
+  });
+
+  it("sends queue when it is given, false included", async () => {
+    mockFetch({ result: { success: true } });
+    await bridge.openAiMeshGenerator(true);
+    expect(sentBody()).toEqual({ queue: true });
+    mockFetch({ result: { success: true } });
+    await bridge.openAiMeshGenerator(false);
+    expect(sentBody()).toEqual({ queue: false });
+  });
+
+  it("throws the plugin's refusal as its own text (the bridge answers it with 400)", async () => {
+    mockFetchHttpError(400, JSON.stringify({ success: false, error: "queue must be true or false" }));
+    await expect(bridge.openAiMeshGenerator()).rejects.toThrow("queue must be true or false");
+  });
+});
+
+describe("CC5Bridge.listAiMeshes", () => {
+  it("sends POST /builder/ai_mesh/list with an empty body and returns the plugin's result", async () => {
+    const result = { success: true, meshes: [], images: [], looked_in: ["C:/Custom/Props/AI Mesh"], notes: [] };
+    mockFetch({ result });
+    const r = await bridge.listAiMeshes();
+    const call = vi.mocked(fetch).mock.calls[0];
+    expect(call[0]).toBe("http://localhost:5101/builder/ai_mesh/list");
+    expect((call[1] as RequestInit).method).toBe("POST");
+    expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({});
+    expect(r).toEqual(result);
+  });
+
+  it("throws the plugin's refusal as its own text (the bridge answers it with 400)", async () => {
+    mockFetchHttpError(400, JSON.stringify({ success: false, error: "This tool needs Character Creator 5.2 or later." }));
+    await expect(bridge.listAiMeshes()).rejects.toThrow("This tool needs Character Creator 5.2 or later.");
+  });
+});
+
+// ── openClothLayerSettings ────────────────────────────────────────────────────
+
+describe("CC5Bridge.openClothLayerSettings", () => {
+  it("sends POST /scene/cloth_layer_settings with an empty body and returns the plugin's result", async () => {
+    const result = { success: true, already_open: false, object_name: "qtAllClothLevelAction", command: "Cloth Layer Settings" };
+    mockFetch({ result });
+    const r = await bridge.openClothLayerSettings();
+    const call = vi.mocked(fetch).mock.calls[0];
+    expect(call[0]).toBe("http://localhost:5101/scene/cloth_layer_settings");
+    expect((call[1] as RequestInit).method).toBe("POST");
+    expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({});
+    expect(r).toEqual(result);
+  });
+
+  it("throws the plugin's refusal as its own text (the bridge answers it with 400)", async () => {
+    mockFetchHttpError(400, JSON.stringify({ success: false, error: "This tool needs Character Creator 5.2 or later." }));
+    await expect(bridge.openClothLayerSettings()).rejects.toThrow("This tool needs Character Creator 5.2 or later.");
+  });
+});
+
+// ── conformCloth ──────────────────────────────────────────────────────────────
+
+describe("CC5Bridge.conformCloth", () => {
+  it("sends POST /scene/conform_cloth with the item name and the settings, and returns the plugin's result", async () => {
+    const live = { IncreaseSize: 0, Iteration: 1, Margin: 0.1, Smooth: 0, SubdivisionLevel: 2 };
+    const result = { success: true, item: "Slim Jeans", before: live, after: { ...live, IncreaseSize: 3, Margin: 0.2 }, notes: [] };
+    mockFetch({ result });
+    const r = await bridge.conformCloth("Slim Jeans", { IncreaseSize: 3, Margin: 0.2 });
+    const call = vi.mocked(fetch).mock.calls[0];
+    expect(call[0]).toBe("http://localhost:5101/scene/conform_cloth");
+    expect((call[1] as RequestInit).method).toBe("POST");
+    expect(JSON.parse((call[1] as RequestInit).body as string))
+      .toEqual({ item_name: "Slim Jeans", settings: { IncreaseSize: 3, Margin: 0.2 } });
+    expect(r).toEqual(result);
+  });
+
+  it("throws the plugin's refusal as its own text (the bridge answers it with 400)", async () => {
+    const refusal = "Cloth conform works on clothing only: Hat_1 is an accessory, and only the garments list_clothes lists " +
+      "can be conformed. Nothing was changed.";
+    mockFetchHttpError(400, JSON.stringify({ success: false, error: refusal }));
+    await expect(bridge.conformCloth("Hat_1", { IncreaseSize: 3 })).rejects.toThrow(refusal);
+  });
+});
+
+// ── dialogs ───────────────────────────────────────────────────────────────────
+
+describe("CC5Bridge dialogs", () => {
+  it("getDialog and answerDialog use their routes", async () => {
+    mockFetch<OperationResult>({ result: { success: true, dialog: null } });
+    await bridge.getDialog();
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe("http://localhost:5101/dialog");
+    mockFetch<OperationResult>({ result: { success: true, clicked: "OK" } });
+    await bridge.answerDialog("OK");
+    const call = vi.mocked(fetch).mock.calls.at(-1)!;
+    expect(call[0]).toBe("http://localhost:5101/dialog/answer");
+    expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ button: "OK" });
+    mockFetch<OperationResult>({ result: { success: true, clicked: "OK" } });
+    await bridge.answerDialog("OK", "Delete Kevin?");
+    const body = JSON.parse((vi.mocked(fetch).mock.calls.at(-1)![1] as RequestInit).body as string);
+    expect(body).toEqual({ button: "OK", expect: "Delete Kevin?" });
+  });
+
+  it("passes a waiting-for-dialog reply through as CC5's own text", async () => {
+    const error = 'CC5 is waiting for an answer to "Replace?". Buttons: Replace, Cancel. The command is still running as job cmd_4';
+    mockFetchHttpError(409, JSON.stringify({ state: "waiting_for_dialog", job_id: "cmd_4", error }));
+    await expect(bridge.loadAsset("C:/e/Blue.ccEye")).rejects.toThrow(error);
   });
 });
 
@@ -723,6 +1047,64 @@ describe("CC5Bridge internal request handling", () => {
     mockFetch({});
     await expect(bridge.getAvatars()).rejects.toThrow("CC5 bridge returned empty result");
   });
+
+  it("explains a client-side timeout instead of 'This operation was aborted'", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new DOMException("This operation was aborted", "AbortError")));
+    await expect(bridge.getAvatars()).rejects.toThrow(/CC5 may still be running this command/);
+  });
+
+  it("passes the bridge's 504 cancelled message through to the caller", async () => {
+    mockFetchHttpError(504, JSON.stringify({
+      state: "cancelled",
+      error: "Timed out before CC5 started the command; it was cancelled and will not run.",
+    }));
+    await expect(bridge.getAvatars()).rejects.toThrow(/cancelled and will not run/);
+  });
+});
+
+// The live bridge answers a command that returned {success: false} with HTTP 400 and that result as the
+// body, and a command timeout with 504 {state, error} (cc5-plugin/server.py _execute_sync).
+describe("CC5Bridge error answers from the live bridge", () => {
+  it("turns a 400 {success: false, error} into CC5's own message", async () => {
+    mockFetchHttpError(400, JSON.stringify({ success: false, error: "No avatar in scene" }));
+    const err = await bridge.applySkinOverlay("C:/o/bruise.png", "all", 100).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BridgeHttpError);
+    expect((err as BridgeHttpError).message).toBe("No avatar in scene");
+    expect((err as BridgeHttpError).status).toBe(400);
+  });
+
+  it("says a 504 'running' command is still running in CC5", async () => {
+    mockFetchHttpError(504, JSON.stringify({
+      state: "running",
+      error: "CC5 is still working on this command. Check the scene before retrying; the command may still complete.",
+    }));
+    await expect(bridge.loadSubstanceTextures("C:/SP/export")).rejects.toThrow(
+      "CC5 timed out (still running): CC5 is still working on this command. Check the scene before retrying; the command may still complete.");
+  });
+
+  it("marks connection failures and client timeouts as unreachable, and CC5 answers as not", async () => {
+    mockFetchError("fetch failed");
+    await expect(bridge.getAvatars()).rejects.toBeInstanceOf(BridgeUnreachableError);
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new DOMException("This operation was aborted", "AbortError")));
+    await expect(bridge.getAvatars()).rejects.toBeInstanceOf(BridgeUnreachableError);
+    // A timeout is its own kind: CC5 may still be working, so the tools show its text without the connection hint.
+    await expect(bridge.getAvatars()).rejects.toBeInstanceOf(BridgeTimeoutError);
+    mockFetchError("fetch failed");
+    await expect(bridge.getAvatars()).rejects.not.toBeInstanceOf(BridgeTimeoutError);
+    mockFetchHttpError(400, JSON.stringify({ success: false, error: "File not found: C:/x.png" }));
+    await expect(bridge.getAvatars()).rejects.not.toBeInstanceOf(BridgeUnreachableError);
+  });
+
+  it("names the socket error behind Node's 'fetch failed'", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(
+      new TypeError("fetch failed", { cause: new Error("connect ECONNREFUSED 127.0.0.1:5101") })));
+    await expect(bridge.getAvatars()).rejects.toThrow("fetch failed (connect ECONNREFUSED 127.0.0.1:5101)");
+  });
+
+  it("keeps the raw body when an error answer is not JSON", async () => {
+    mockFetchHttpError(502, "<html>Bad Gateway</html>");
+    await expect(bridge.getAvatars()).rejects.toThrow("CC5 bridge error (502): <html>Bad Gateway</html>");
+  });
 });
 
 // ── searchMorphs ──────────────────────────────────────────────────────────────
@@ -979,103 +1361,22 @@ describe("CC5Bridge.setDiffuseColor", () => {
   });
 });
 
-// ── createActorMixer ──────────────────────────────────────────────────────────
-
-describe("CC5Bridge.createActorMixer", () => {
-  const dryRun: CreateActorMixerResult = {
-    success: true,
-    morph_name: "Camila",
-    created: false,
-    dry_run: true,
-    new_presets: [],
-    presets_dir: "C:/Custom/ActorMIXER",
-    scheduled: true,
-  };
-
-  it("sends POST /actor_mixer/create with confirm_create always present", async () => {
-    mockFetch<CreateActorMixerResult>({ result: dryRun });
-    await bridge.createActorMixer({ confirm_create: false });
-    expect(vi.mocked(fetch)).toHaveBeenCalledWith(
-      "http://localhost:5101/actor_mixer/create",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({ confirm_create: false }),
-      })
-    );
+describe("CC5Bridge token header", () => {
+  it("sends X-CC5-Token when a token is available", async () => {
+    process.env.CC5_BRIDGE_TOKEN = "t0k";
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ result: [] }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await new CC5Bridge("http://localhost:5101").getAvatars();
+    const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>;
+    expect(headers["X-CC5-Token"]).toBe("t0k");
+    delete process.env.CC5_BRIDGE_TOKEN;
+    vi.unstubAllGlobals();
   });
 
-  it("includes only provided optional fields in the body", async () => {
-    mockFetch<CreateActorMixerResult>({ result: dryRun });
-    await bridge.createActorMixer({
-      confirm_create: true,
-      morph_name: "Hero",
-      use_parts_folder: true,
-      head_parts: { eyes: false },
-    });
-    expect(vi.mocked(fetch)).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({
-        body: JSON.stringify({
-          confirm_create: true,
-          morph_name: "Hero",
-          use_parts_folder: true,
-          head_parts: { eyes: false },
-        }),
-      })
-    );
-  });
-
-  it("returns the dry-run result on success", async () => {
-    mockFetch<CreateActorMixerResult>({ result: dryRun });
-    const result = await bridge.createActorMixer({ confirm_create: false });
-    expect(result.success).toBe(true);
-    expect(result.dry_run).toBe(true);
-    expect(result.presets_dir).toBe("C:/Custom/ActorMIXER");
-  });
-
-  it("returns created result with new_presets on confirmed create", async () => {
-    mockFetch<CreateActorMixerResult>({
-      result: {
-        success: true,
-        morph_name: "Camila",
-        created: true,
-        dry_run: false,
-        new_presets: ["C:/Custom/ActorMIXER/Camila.ccMixerPreset"],
-        presets_dir: "C:/Custom/ActorMIXER",
-      },
-    });
-    const result = await bridge.createActorMixer({ confirm_create: true });
-    expect(result.created).toBe(true);
-    expect(result.new_presets).toEqual(["C:/Custom/ActorMIXER/Camila.ccMixerPreset"]);
-  });
-
-  it("returns failure when ActorMIXER PRO is unavailable", async () => {
-    mockFetch<CreateActorMixerResult>({
-      result: { success: false, error: "ActorMIXER PRO required" },
-    });
-    const result = await bridge.createActorMixer({ confirm_create: false });
-    expect(result.success).toBe(false);
-    expect(result.error).toBe("ActorMIXER PRO required");
-  });
-
-  it("passes through the trial_content flag from the bridge", async () => {
-    mockFetch<CreateActorMixerResult>({
-      result: { success: false, error: "trial content", trial_content: true },
-    });
-    const result = await bridge.createActorMixer({ confirm_create: true });
-    expect(result.success).toBe(false);
-    expect(result.trial_content).toBe(true);
-  });
-
-  it("throws on HTTP error", async () => {
-    mockFetchHttpError(500, "server error");
-    await expect(bridge.createActorMixer({ confirm_create: false })).rejects.toThrow(
-      "CC5 bridge error (500)"
-    );
-  });
-
-  it("throws on network failure", async () => {
-    mockFetchError("ECONNREFUSED");
-    await expect(bridge.createActorMixer({ confirm_create: true })).rejects.toThrow("ECONNREFUSED");
+  it("explains a 401 in plain words", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 401 })));
+    await expect(new CC5Bridge("http://localhost:5101").getAvatars()).rejects.toThrow(/token/i);
+    vi.unstubAllGlobals();
   });
 });

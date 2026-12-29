@@ -8,6 +8,12 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CC5Bridge } from "../cc5-bridge.js";
 import { bridgeCall } from "../util.js";
 
+// F-103 (live): with no character in the scene, search_morphs("height") replied "No morphs found matching 'height'",
+// while with one loaded the same search listed 200 morphs. The plugin answers [] in both cases, so an empty result is
+// told apart by reading the avatars (only then), as the worn-item lists do (F-61).
+export const NO_CHARACTER_FOR_MORPHS =
+  "No character in the scene: CC5 lists morphs only for a loaded character. Load or create one first.";
+
 export function registerMorphTools(server: McpServer, bridge: CC5Bridge) {
   server.tool(
     "search_morphs",
@@ -17,18 +23,22 @@ export function registerMorphTools(server: McpServer, bridge: CC5Bridge) {
       category: z.string().max(256).optional().describe("Optional category filter (e.g., 'Body', 'Head')"),
     },
     async ({ query, category }) => bridgeCall(
-      () => bridge.searchMorphs(query, category),
-      (results) => results.length > 0
+      async () => {
+        const results = await bridge.searchMorphs(query, category);
+        const noCharacter = results.length === 0 && !(await bridge.getAvatars())?.length;
+        return { results, noCharacter };
+      },
+      ({ results, noCharacter }) => results.length > 0
         ? `Found ${results.length} morph(s):\n${results.map(r => `- ${r.display_name} (ID: ${r.id})`).join("\n")}`
-        : `No morphs found matching '${query}'`,
+        : noCharacter ? NO_CHARACTER_FOR_MORPHS : `No morphs found matching '${query}'`,
     )
   );
 
   server.tool(
     "adjust_morph",
-    "Adjust a single morph slider on the current character. Use get_morph_catalog first to discover available morph IDs.",
+    "Adjust a single morph slider on the current character. Use search_morphs first to find morph IDs (e.g. search_morphs('jaw')).",
     {
-      morph_id: z.string().describe("The morph slider ID (e.g., 'Fat', 'Head_Narrow', 'Nose_Size')"),
+      morph_id: z.string().describe("The morph slider ID from search_morphs (e.g. 'cc embed morphs/embed_full_body6', 'essential body morphs/pack_full_body1')"),
       value: z.number().min(-1).max(1).describe("Morph value between -1.0 and 1.0. Negative values shrink features."),
     },
     async ({ morph_id, value }) => bridgeCall(
@@ -68,7 +78,7 @@ export function registerMorphTools(server: McpServer, bridge: CC5Bridge) {
 
   server.tool(
     "reset_morphs",
-    "Reset all morph sliders to zero for the current avatar (or a named avatar). Useful for starting fresh with character customization.",
+    "Reset all morph sliders to zero for the current avatar (or a named avatar). WARNING: this also zeroes a template's identity morphs (e.g. CC4 Kevin's 'cc4 kevin_body' and 'cc4 kevin_head'), which changes its face and body. To take back only your own changes, use undo, or set the morphs you changed back to the values get_avatar_info showed before your change; never zero a template's identity morphs.",
     {
       avatar_name: z.string().max(256).optional().describe("Name of the avatar to reset. Defaults to the first avatar if omitted."),
     },

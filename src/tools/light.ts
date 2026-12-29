@@ -5,7 +5,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CC5Bridge } from "../cc5-bridge.js";
-import { bridgeCall } from "../util.js";
+import { bridgeCall, errorResult } from "../util.js";
 
 export function registerLightTools(server: McpServer, bridge: CC5Bridge) {
   server.tool(
@@ -111,7 +111,10 @@ export function registerLightTools(server: McpServer, bridge: CC5Bridge) {
       cast_shadow: z.boolean().optional().describe("Enable/disable shadow casting"),
       darken_strength: z.number().min(0).max(1).optional().describe("Shadow darkness 0.0-1.0 (lower = softer)"),
     },
-    async ({ light_name, cast_shadow, darken_strength }) => bridgeCall(
+    async ({ light_name, cast_shadow, darken_strength }) => cast_shadow === undefined && darken_strength === undefined
+      // Refused here, without a round trip to CC5 (F-27: only the plugin refused it).
+      ? errorResult("Give cast_shadow, darken_strength or both: there is nothing to change.")
+      : bridgeCall(
       () => bridge.setLightShadow(
         light_name,
         cast_shadow === undefined ? null : cast_shadow,
@@ -138,6 +141,8 @@ export function registerLightTools(server: McpServer, bridge: CC5Bridge) {
         const parts: string[] = [];
         if (s.ambient) parts.push(`Ambient: RGB(${s.ambient.r.toFixed(3)}, ${s.ambient.g.toFixed(3)}, ${s.ambient.b.toFixed(3)})`);
         if (s.ibl_enabled !== null && s.ibl_enabled !== undefined) parts.push(`IBL: ${s.ibl_enabled ? "on" : "off"}`);
+        // CC5 cannot say which IBL image is loaded: report only what this bridge last loaded, and say it may be stale.
+        if (s.ibl_image_loaded_by_bridge) parts.push(`IBL image last loaded by set_ibl: ${s.ibl_image_loaded_by_bridge} (CC5 cannot report the current image; it may since have been undone or replaced in CC5)`);
         return parts.length ? parts.join("\n") : "No visual settings available.";
       },
     )

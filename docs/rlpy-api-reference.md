@@ -1,8 +1,10 @@
 # RLPy API Complete Reference
 
-> Auto-generated from `C:\Program Files\Reallusion\Character Creator 5\Bin64\RLPy.py`
+> Auto-generated from `C:\Program Files\Reallusion\Character Creator 5\Bin64\RLPy.py` (CC5 5.20.2228) by `scripts/gen_rlpy_reference.py`
 
-> SWIG-generated Python wrapper | 206 classes | 1188 constants | 287 functions
+> SWIG-generated Python wrapper | 227 classes | 1242 constants | 323 functions
+
+> A row marked *(new since CC5.1)* is not in the CC5.1 reference, and one marked *(changed since CC5.1)* reads differently there. Neither mark says in which CC5 release the row came.
 
 
 ## Table of Contents
@@ -13,15 +15,23 @@
   - [EAnimContent](#eanimcontent)
   - [EAttributeFlag](#eattributeflag)
   - [EAttributeType](#eattributetype)
+  - [EAvatarFacialBone](#eavatarfacialbone) *(new since CC5.1)*
   - [EAvatarGeneration](#eavatargeneration)
   - [EAvatarPartType](#eavatarparttype)
   - [EAvatarType](#eavatartype)
   - [EAxisSetting](#eaxissetting)
+  - [EBakeNormalMode](#ebakenormalmode) *(new since CC5.1)*
+  - [EBakeNormalSpace](#ebakenormalspace) *(new since CC5.1)*
+  - [EBakeTexturePrecheckDecision](#ebaketextureprecheckdecision) *(new since CC5.1)*
   - [EBodyActivePart](#ebodyactivepart)
   - [ECSSType](#ecsstype)
   - [ECameraFitResolution](#ecamerafitresolution)
+  - [ECameraLocationType](#ecameralocationtype) *(new since CC5.1)*
   - [EChooseBase](#echoosebase)
   - [EClotheType](#eclothetype)
+  - [EContentManagerSearchMainTab](#econtentmanagersearchmaintab) *(new since CC5.1)*
+  - [EContentManagerSearchMode](#econtentmanagersearchmode) *(new since CC5.1)*
+  - [EContentManagerSearchSubTab](#econtentmanagersearchsubtab) *(new since CC5.1)*
   - [EContentRootFolder](#econtentrootfolder)
   - [EControlType](#econtroltype)
   - [EConvertCharacterLevel](#econvertcharacterlevel)
@@ -64,6 +74,7 @@
   - [EMaterialTextureChannel](#ematerialtexturechannel)
   - [EMaterialType](#ematerialtype)
   - [EMenu](#emenu)
+  - [EMeshProjectionMode](#emeshprojectionmode) *(new since CC5.1)*
   - [EMocapState](#emocapstate)
   - [EModeType](#emodetype)
   - [EMotionApplyMode](#emotionapplymode)
@@ -92,8 +103,11 @@
   - [ETangentType](#etangenttype)
   - [ETemplateRootFolder](#etemplaterootfolder)
   - [ETimecodeSource](#etimecodesource)
+  - [ETitlebarOption](#etitlebaroption) *(new since CC5.1)*
+  - [ETransientMeshGeometryOperation](#etransientmeshgeometryoperation) *(new since CC5.1)*
   - [ETransitionType](#etransitiontype)
   - [EUnrealBoneStructure](#eunrealbonestructure)
+  - [EUvatlasQuality](#euvatlasquality) *(new since CC5.1)*
   - [EVisemeID](#evisemeid)
   - [EWrinkleFacePart](#ewrinklefacepart)
   - [EWrinkleLayerType](#ewrinklelayertype)
@@ -102,6 +116,7 @@
 - [Classes](#classes)
   - [Vector/Container Types](#vectorcontainer-types)
   - [Core API Classes](#core-api-classes)
+    - [BakeTexturePrecheckResult](#baketextureprecheckresult) *(new since CC5.1)*
     - [FloatPair](#floatpair)
     - [ImportExpressionOptions](#importexpressionoptions)
     - [MaterialSettings](#materialsettings)
@@ -111,6 +126,8 @@
     - [RAudio](#raudio)
     - [RAudioRecorder](#raudiorecorder)
     - [RAudioRecorderCallback](#raudiorecordercallback)
+    - [RBakeTextureOption](#rbaketextureoption) *(new since CC5.1)*
+    - [RBakeTexturePrecheckResult](#rbaketextureprecheckresult) *(new since CC5.1)*
     - [RBeginCommandOption](#rbegincommandoption)
     - [RBodySetting](#rbodysetting)
     - [RCallback](#rcallback)
@@ -210,8 +227,15 @@
     - [RMath](#rmath)
     - [RMatrix3](#rmatrix3)
     - [RMatrix4](#rmatrix4)
+    - [RMeshInfo](#rmeshinfo) *(new since CC5.1)*
+    - [RMeshInfoResult](#rmeshinforesult) *(new since CC5.1)*
+    - [RMeshProjectionOption](#rmeshprojectionoption) *(new since CC5.1)*
+    - [RMeshSubdivisionSetting](#rmeshsubdivisionsetting) *(new since CC5.1)*
+    - [RMeshTool](#rmeshtool) *(new since CC5.1)*
     - [RMessageBoxButton](#rmessageboxbutton)
     - [RMorphSliderSetting](#rmorphslidersetting)
+    - [RObjUvInfo](#robjuvinfo) *(new since CC5.1)*
+    - [RObjUvInfoResult](#robjuvinforesult) *(new since CC5.1)*
     - [ROpenPoseKeyPointParam](#ropenposekeypointparam)
     - [RPositionSetting](#rpositionsetting)
     - [RPropertyFloatMap](#rpropertyfloatmap)
@@ -220,6 +244,7 @@
     - [RQuaternion](#rquaternion)
     - [RRangePair](#rrangepair)
     - [RReachKey](#rreachkey)
+    - [RRealtimeRenderOptions](#rrealtimerenderoptions) *(new since CC5.1)*
     - [RRgb](#rrgb)
     - [RRotationSetting](#rrotationsetting)
     - [RSBuildingSettings](#rsbuildingsettings)
@@ -229,6 +254,8 @@
     - [RSaveMotionPlusOption](#rsavemotionplusoption)
     - [RSaveRangePair](#rsaverangepair)
     - [RScene](#rscene)
+    - [RSearchPaginationInfo](#rsearchpaginationinfo) *(new since CC5.1)*
+    - [RSearchResultSnapshot](#rsearchresultsnapshot) *(new since CC5.1)*
     - [RStGenPackElementInfo](#rstgenpackelementinfo)
     - [RStGenPackFloorInfo](#rstgenpackfloorinfo)
     - [RStGenPackMaterialInfo](#rstgenpackmaterialinfo)
@@ -243,14 +270,19 @@
     - [RTransform](#rtransform)
     - [RTransformControl](#rtransformcontrol)
     - [RTransformKey](#rtransformkey)
+    - [RTransientMeshPreviewOption](#rtransientmeshpreviewoption) *(new since CC5.1)*
+    - [RTransientMeshPreviewVisualStyle](#rtransientmeshpreviewvisualstyle) *(new since CC5.1)*
     - [RUdpCallback](#rudpcallback)
     - [RUdpClient](#rudpclient)
     - [RUi](#rui)
+    - [RUvatlasOption](#ruvatlasoption) *(new since CC5.1)*
     - [RVariant](#rvariant)
     - [RVector2](#rvector2)
     - [RVector3](#rvector3)
     - [RVector4](#rvector4)
     - [RVideo](#rvideo)
+    - [RViewportLabel](#rviewportlabel) *(new since CC5.1)*
+    - [RViewportTextStyle](#rviewporttextstyle) *(new since CC5.1)*
     - [RVisemeKey](#rvisemekey)
     - [RVisemeSmoothOption](#rvisemesmoothoption)
     - [RWin32ApiKit](#rwin32apikit)
@@ -277,6 +309,7 @@
   - [RImage](#rimage)
   - [RMath](#rmath)
   - [RMatrix3](#rmatrix3)
+  - [RMeshTool](#rmeshtool) *(new since CC5.1)*
   - [RQuaternion](#rquaternion)
   - [RScene](#rscene)
   - [RStatus](#rstatus)
@@ -334,6 +367,13 @@
 - `EAttributeType_Bool` = `EAttributeType_Bool`
 - `EAttributeType_Image` = `EAttributeType_Image`
 
+### EAvatarFacialBone
+
+- `EAvatarFacialBone_LeftEye` = `EAvatarFacialBone_LeftEye` *(new since CC5.1)*
+- `EAvatarFacialBone_RightEye` = `EAvatarFacialBone_RightEye` *(new since CC5.1)*
+- `EAvatarFacialBone_UpperTeeth` = `EAvatarFacialBone_UpperTeeth` *(new since CC5.1)*
+- `EAvatarFacialBone_LowerTeeth` = `EAvatarFacialBone_LowerTeeth` *(new since CC5.1)*
+
 ### EAvatarGeneration
 
 - `EAvatarGeneration__None` = `EAvatarGeneration__None`
@@ -365,6 +405,8 @@
 - `EAvatarPartType_Shoes` = `EAvatarPartType_Shoes`
 - `EAvatarPartType_Gloves` = `EAvatarPartType_Gloves`
 - `EAvatarPartType_Accessory` = `EAvatarPartType_Accessory`
+- `EAvatarPartType_Coat` = `EAvatarPartType_Coat` *(new since CC5.1)*
+- `EAvatarPartType_Underwear` = `EAvatarPartType_Underwear` *(new since CC5.1)*
 
 ### EAvatarType
 
@@ -388,6 +430,24 @@
 - `EAxisSetting__None` = `EAxisSetting__None`
 - `EAxisSetting_YUp` = `EAxisSetting_YUp`
 - `EAxisSetting_ZUp` = `EAxisSetting_ZUp`
+
+### EBakeNormalMode
+
+- `EBakeNormalMode_Legacy` = `EBakeNormalMode_Legacy` *(new since CC5.1)*
+- `EBakeNormalMode_Texture` = `EBakeNormalMode_Texture` *(new since CC5.1)*
+- `EBakeNormalMode_HighToLow` = `EBakeNormalMode_HighToLow` *(new since CC5.1)*
+
+### EBakeNormalSpace
+
+- `EBakeNormalSpace_Tangent` = `EBakeNormalSpace_Tangent` *(new since CC5.1)*
+- `EBakeNormalSpace_Object` = `EBakeNormalSpace_Object` *(new since CC5.1)*
+- `EBakeNormalSpace_World` = `EBakeNormalSpace_World` *(new since CC5.1)*
+
+### EBakeTexturePrecheckDecision
+
+- `EBakeTexturePrecheckDecision_Proceed` = `EBakeTexturePrecheckDecision_Proceed` *(new since CC5.1)*
+- `EBakeTexturePrecheckDecision_Confirm` = `EBakeTexturePrecheckDecision_Confirm` *(new since CC5.1)*
+- `EBakeTexturePrecheckDecision_Reject` = `EBakeTexturePrecheckDecision_Reject` *(new since CC5.1)*
 
 ### EBodyActivePart
 
@@ -422,6 +482,20 @@
 - `ECameraFitResolution_Horizontal` = `ECameraFitResolution_Horizontal`
 - `ECameraFitResolution_Vertical` = `ECameraFitResolution_Vertical`
 
+### ECameraLocationType
+
+- `ECameraLocationType_Front` = `ECameraLocationType_Front` *(new since CC5.1)*
+- `ECameraLocationType_Right` = `ECameraLocationType_Right` *(new since CC5.1)*
+- `ECameraLocationType_Top` = `ECameraLocationType_Top` *(new since CC5.1)*
+- `ECameraLocationType_Left` = `ECameraLocationType_Left` *(new since CC5.1)*
+- `ECameraLocationType_Bottom` = `ECameraLocationType_Bottom` *(new since CC5.1)*
+- `ECameraLocationType_Back` = `ECameraLocationType_Back` *(new since CC5.1)*
+- `ECameraLocationType_Face` = `ECameraLocationType_Face` *(new since CC5.1)*
+- `ECameraLocationType_All` = `ECameraLocationType_All` *(new since CC5.1)*
+- `ECameraLocationType_Focus` = `ECameraLocationType_Focus` *(new since CC5.1)*
+- `ECameraLocationType_Home` = `ECameraLocationType_Home` *(new since CC5.1)*
+- `ECameraLocationType_Fix_up_vec` = `ECameraLocationType_Fix_up_vec` *(new since CC5.1)*
+
 ### EChooseBase
 
 - `EChooseBase_Default` = `EChooseBase_Default`
@@ -436,6 +510,25 @@
 - `EClotheType_Shoes` = `EClotheType_Shoes`
 - `EClotheType_Gloves` = `EClotheType_Gloves`
 - `EClotheType_Accessory` = `EClotheType_Accessory`
+- `EClotheType_Coat` = `EClotheType_Coat` *(new since CC5.1)*
+- `EClotheType_UpperUnderwear` = `EClotheType_UpperUnderwear` *(new since CC5.1)*
+- `EClotheType_LowerUnderwear` = `EClotheType_LowerUnderwear` *(new since CC5.1)*
+
+### EContentManagerSearchMainTab
+
+- `EContentManagerSearchMainTab_Marketplace` = `EContentManagerSearchMainTab_Marketplace` *(new since CC5.1)*
+- `EContentManagerSearchMainTab_AIStudio` = `EContentManagerSearchMainTab_AIStudio` *(new since CC5.1)*
+
+### EContentManagerSearchMode
+
+- `EContentManagerSearchMode_Smart` = `EContentManagerSearchMode_Smart` *(new since CC5.1)*
+- `EContentManagerSearchMode_General` = `EContentManagerSearchMode_General` *(new since CC5.1)*
+
+### EContentManagerSearchSubTab
+
+- `EContentManagerSearchSubTab_Item` = `EContentManagerSearchSubTab_Item` *(new since CC5.1)*
+- `EContentManagerSearchSubTab_Pack` = `EContentManagerSearchSubTab_Pack` *(new since CC5.1)*
+- `EContentManagerSearchSubTab_PackItems` = `EContentManagerSearchSubTab_PackItems` *(new since CC5.1)*
 
 ### EContentRootFolder
 
@@ -915,6 +1008,12 @@
 ### EMenu
 
 - `EMenu_Plugins` = `EMenu_Plugins`
+
+### EMeshProjectionMode
+
+- `EMeshProjectionMode_FaceMax` = `EMeshProjectionMode_FaceMax` *(new since CC5.1)*
+- `EMeshProjectionMode_FaceAverage` = `EMeshProjectionMode_FaceAverage` *(new since CC5.1)*
+- `EMeshProjectionMode_Off` = `EMeshProjectionMode_Off` *(new since CC5.1)*
 
 ### EMocapState
 
@@ -1504,6 +1603,16 @@
 - `ETimecodeSource_AP` = `ETimecodeSource_AP`
 - `ETimecodeSource_MotionLive` = `ETimecodeSource_MotionLive`
 
+### ETitlebarOption
+
+- `ETitlebarOption__None` = `ETitlebarOption__None` *(new since CC5.1)*
+- `ETitlebarOption_FullScreen` = `ETitlebarOption_FullScreen` *(new since CC5.1)*
+- `ETitlebarOption_Custom1` = `ETitlebarOption_Custom1` *(new since CC5.1)*
+
+### ETransientMeshGeometryOperation
+
+- `ETransientMeshGeometryOperation_VertexNormalOffset` = `ETransientMeshGeometryOperation_VertexNormalOffset` *(new since CC5.1)*
+
 ### ETransitionType
 
 - `ETransitionType_Invalid` = `ETransitionType_Invalid`
@@ -1552,6 +1661,12 @@
 - `EUnrealBoneStructure__None` = `EUnrealBoneStructure__None`
 - `EUnrealBoneStructure_UE4_BoneStructure` = `EUnrealBoneStructure_UE4_BoneStructure`
 - `EUnrealBoneStructure_UE5_BoneStructure` = `EUnrealBoneStructure_UE5_BoneStructure`
+
+### EUvatlasQuality
+
+- `EUvatlasQuality_Default` = `EUvatlasQuality_Default` *(new since CC5.1)*
+- `EUvatlasQuality_Fast` = `EUvatlasQuality_Fast` *(new since CC5.1)*
+- `EUvatlasQuality_Quality` = `EUvatlasQuality_Quality` *(new since CC5.1)*
 
 ### EVisemeID
 
@@ -1711,6 +1826,7 @@
 - `EExport3DFileOption_TextureMapsAreShaderGenerated` = `EExport3DFileOption_TextureMapsAreShaderGenerated`
 - `EExport3DFileOption_BakeSubdivision` = `EExport3DFileOption_BakeSubdivision`
 - `EExport3DFileOption_ExportExtraMaterial` = `EExport3DFileOption_ExportExtraMaterial`
+- `EExport3DFileOption_OmitPlaceholderUv` = `EExport3DFileOption_OmitPlaceholderUv` *(new since CC5.1)*
 - `EExport3DFileOption_FullBodyPart` = `EExport3DFileOption_FullBodyPart`
 - `kPostEffect` = `cvar.kPostEffect`
 - `ReachKeyType_Target` = `ReachKeyType_Target`
@@ -1753,6 +1869,13 @@
 - `REPosition_TopRightGround` = `REPosition_TopRightGround`
 - `REPosition_BottomLeftGround` = `REPosition_BottomLeftGround`
 - `REPosition_BottomRightGround` = `REPosition_BottomRightGround`
+- `VLA_WORLD_POSITION` = `VLA_WORLD_POSITION` *(new since CC5.1)*
+- `VLA_MESH_VERTEX` = `VLA_MESH_VERTEX` *(new since CC5.1)*
+- `BakeTexturePrecheckWarning_None` = `BakeTexturePrecheckWarning_None` *(new since CC5.1)*
+- `BakeTexturePrecheckWarning_SourceBumpWillBeDiscarded` = `BakeTexturePrecheckWarning_SourceBumpWillBeDiscarded` *(new since CC5.1)*
+- `EContentManagerSearchMainTab` = `_REnumNamespace()` *(new since CC5.1)*
+- `EContentManagerSearchMode` = `_REnumNamespace()` *(new since CC5.1)*
+- `EContentManagerSearchSubTab` = `_REnumNamespace()` *(new since CC5.1)*
 
 ---
 
@@ -1793,6 +1916,8 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 | `RInsertBoneInfoVector` | Inherits from `object` |
 | `RMessageBoxButtonVector` | Inherits from `object` |
 | `RReachKeyVector` | Inherits from `object` |
+| `RSearchResultSnapshotVector` | Inherits from `object` *(new since CC5.1)* |
+| `RViewportLabelVector` | Inherits from `object` *(new since CC5.1)* |
 | `RVisemeKeyVector` | Inherits from `object` |
 | `RWordDataVector` | Inherits from `object` |
 | `SizetVector` | Inherits from `object` |
@@ -1843,6 +1968,16 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `capacity(self)`
 
 ### Core API Classes
+
+#### BakeTexturePrecheckResult
+
+**Methods:**
+
+- `__init__(self, *args)` *(new since CC5.1)*
+- `__len__(self)` *(new since CC5.1)*
+- `__repr__(self)` *(new since CC5.1)*
+- `__getitem__(self, index)` *(new since CC5.1)*
+- `__setitem__(self, index, val)` *(new since CC5.1)*
 
 #### FloatPair
 
@@ -1926,6 +2061,15 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `GetContentFilesInFolder(strFolder)`
 - `GetCustomContentFolder(eFolderType)`
 - `GetContentId(strFilePath)`
+- `SetSearchContext(*args)` *(new since CC5.1)*
+- `ExecuteSearchByText(strSearchText)` *(new since CC5.1)*
+- `ExecuteSearchByImage(strImagePath)` *(new since CC5.1)*
+- `WaitForSearchFinish(nTimeoutMs=10000)` *(new since CC5.1)*
+- `SetSearchPage(nPage)` *(new since CC5.1)*
+- `GetSearchPaginationInfo()` *(new since CC5.1)*
+- `GetSearchResultCount()` *(new since CC5.1)*
+- `GetSearchResultSnapshot()` *(new since CC5.1)*
+- `GetFilePathByContentID(strContentID)` *(new since CC5.1)*
 - `__init__(self)`
 
 #### RAttribute
@@ -1970,6 +2114,18 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 
 - `__init__(self)`
 - `OnTimeLimitReached(self)`
+
+#### RBakeTextureOption
+
+**Methods:**
+
+- `__init__(self)` *(new since CC5.1)*
+
+#### RBakeTexturePrecheckResult
+
+**Methods:**
+
+- `__init__(self)` *(new since CC5.1)*
 
 #### RBeginCommandOption
 
@@ -2218,6 +2374,7 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `OnBeforeLoadFileWithPath(self, nFileType, strFilePath)`
 - `OnFileLoaded(self, nFileType)`
 - `OnFileLoadedWithPath(self, nFileType, strFilePath)`
+- `OnFileLoadFail(self, nFileType)` *(new since CC5.1)*
 - `OnAfterFileLoaded(self, nFileType)`
 - `OnAfterFileLoadedWithPath(self, nFileType, strFilePath)`
 - `OnProjectDataChanged(self, nProjectDataType)`
@@ -2226,6 +2383,7 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `OnObjectSelectionChanged(self)`
 - `OnObjectDataChanged(self)`
 - `OnObjectAdded(self)`
+- `OnObjectAboutToBeDeleted(self)` *(new since CC5.1)*
 - `OnObjectDeleted(self)`
 - `OnDialogModeChanged(self, nDialogMode)`
 - `OnUndoRedoDone(self)`
@@ -2234,7 +2392,10 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `OnObjectDataChangedWithType(self, nObjectChangeDataType)`
 - `OnHierarchyChanged(self)`
 - `OnAPInitialized(self)`
+- `OnBeforeCloseAP(self)` *(new since CC5.1)*
+- `OnCurrentCameraChanged(self, nCameraState)` *(new since CC5.1)*
 - `OnSmartGalleryInitialized(self, bSuccess)`
+- `OnCurrentLibraryChanged(self)` *(new since CC5.1)*
 - `OnOmniLiveChanged(self, bOn)`
 - `OnImageAsyncLoadStart(self)`
 - `OnImageAsyncLoadAllDone(self)`
@@ -2243,9 +2404,20 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `OnQuickMagicWebSocketNotified(self, strMessageData)`
 - `OnServiceWebSocketNotified(self, nServiceType, strMessageData)`
 - `OnMemberLoginStatusChanged(self, bLogin)`
-- `OnRefreshDAPoints(self, nPoints)`
+- `OnRefreshDAPoints(self, nAllPoints)` *(changed since CC5.1)*
+- `OnRefreshAccountPoints(self, nAllPoints, nAvailablePoints, nAIPoints, nBonusPoint, nDAPoints, nAILevel)` *(new since CC5.1)*
+- `OnUpdateDAPoints(self)` *(new since CC5.1)*
 - `OnAPLayoutChanged(self)`
 - `OnAPLayoutRestored(self)`
+- `OnInstallStarted(self, strContentId)` *(new since CC5.1)*
+- `OnInstallProgress(self, strContentId, nPercentage)` *(new since CC5.1)*
+- `OnInstallFinished(self, strContentId)` *(new since CC5.1)*
+- `OnInstallError(self, strContentId)` *(new since CC5.1)*
+- `OnUninstallStarted(self, strContentId)` *(new since CC5.1)*
+- `OnUninstallProgress(self, strContentId, nPercentage)` *(new since CC5.1)*
+- `OnUninstallFinished(self, strContentId)` *(new since CC5.1)*
+- `OnContentBrowserSelected(self, kPaths)` *(new since CC5.1)*
+- `OnPickedGeometryChanged(self)` *(new since CC5.1)*
 - `__disown__(self)`
 
 #### REventHandler
@@ -2377,14 +2549,18 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `SaveThumbnailToFile(strRLFile, strSaveTo)`
 - `ExportObjFile(*args)`
 - `LoadSubstancePainterTextures(spObject, strFolderPath)`
-- `SaveProject(strSavePath)`
+- `LoadProject(strFilePath)` *(new since CC5.1)*
+- `SaveProject(strFilePath)` *(changed since CC5.1)*
 - `SaveFile(spObject, kSaveSetting, strSavePath)`
+- `ExportUsdFile(strFilePath, strPrimeName, fUsdMeterPerUnit, eMaterialType, eIncludeMotionType, ePostEffect, sUsdExportOption)` *(new since CC5.1)*
 - `ExportGoZFile(kObjects, strFolderPath, kSetting)`
 - `ExportMultiPoseGoZFile(kObjects, kFolderPaths, kSettings)`
 - `GetTagsFromFileHeader(strFilePath, kTagList, eType)`
 - `ExportBvhFile(spObject, strFilePath)`
 - `ExportBvhFile2(*args)`
 - `ConvertFbxFileToRLMotion(*args)`
+- `OutputDefaultPresetJson(strObjectFileName, strBasePath)` *(new since CC5.1)*
+- `LoadFacialProfile(strFilePath, spObject=0, bRecordStep=True, bKeepEyeBlinkJawOpen=False)` *(new since CC5.1)*
 - `__init__(self)`
 
 #### RFlattenWrinkleImageMap
@@ -2517,7 +2693,9 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `DoPluginTrialFollowUp(strProductNamePath, nPID)`
 - `IsTrialContentMode()`
 - `IsTrialVersion()`
-- `RemoveAllAnimations(spObject)`
+- `RemoveAllAnimations(spObject, bKeepCurrent=True)` *(changed since CC5.1)*
+- `GetObjectSubdivisionSetting(spObject)` *(new since CC5.1)*
+- `SetObjectSubdivisionSetting(spObject, kSetting)` *(new since CC5.1)*
 - `RenderVideo(*args)`
 - `RenderAudio(*args)`
 - `RenderVideoNormal(*args)`
@@ -2548,6 +2726,8 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `SetPreviewEndTime(kTime)`
 - `SetMotionSettingOptions(eOptions)`
 - `GetMotionSettingOptions()`
+- `SetAuxiliaryLightEnabled(bEnable)` *(new since CC5.1)*
+- `IsAuxiliaryLightEnabled()` *(new since CC5.1)*
 - `GetVisualSettingComponent()`
 - `RenderPreview(*args)`
 - `RenderPreviewNormal(*args)`
@@ -2578,6 +2758,8 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `ShowMemberLoginDialog()`
 - `AddInfoTips(pObjPtr, strImageSource, strFunctionName, strDescription, strVideoURLLinkcountId, strButtonText, strLearnMoreURL)`
 - `SendLogToServer(*args)`
+- `SetRealtimeRenderOptions(kParams)` *(new since CC5.1)*
+- `GetRealtimeRenderOptions()` *(new since CC5.1)*
 - `__init__(self)`
 
 #### RHandSetting
@@ -2625,6 +2807,11 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `ConvertToHair(self, eHairType)`
 - `ConvertToFaceHair(self, eFaceHairType)`
 - `GetMaterialComponent(self)`
+- `SetPivot(self, kPosition, kOrientation)` *(new since CC5.1)*
+- `SetDummy(self, bIsDummy)` *(new since CC5.1)*
+- `IsDummy(self)` *(new since CC5.1)*
+- `SetVisible(self, kTime, bVisible)` *(new since CC5.1)*
+- `IsVisible(self, kTime)` *(new since CC5.1)*
 
 #### RIAudioObject
 
@@ -2670,9 +2857,13 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `GetSubdivMeshLevel(self)`
 - `GetMaxSubdivMeshLevel(self)`
 - `SwitchSubdivMeshLevel(self, nLevel)`
+- `GetRenderSubdivMeshLevel(self)` *(new since CC5.1)*
+- `SetRenderSubdivMeshLevel(self, nLevel)` *(new since CC5.1)*
 - `GetMorpherConstraintsEnabled(self)`
 - `HasMorpherConstraintsSet(self)`
 - `UpdateWrinkle(self)`
+- `ChangeConstraintSet(self)` *(new since CC5.1)*
+- `SetMorpherConstraintsEnabled(self, bEnabled)` *(new since CC5.1)*
 
 #### RIAvatarPart
 
@@ -2701,6 +2892,7 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `GetShapingMorphMinMax(self, strID)`
 - `GetShapingMorphWeight(self, strID)`
 - `SetShapingMorphWeight(self, strID, fWeight)`
+- `FixEyeElement(self)` *(new since CC5.1)*
 
 #### RIBase
 
@@ -2777,6 +2969,8 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `GetDOFData(self)`
 - `GetAngleOfView(self, kTime)`
 - `GetAperture(self, fWidth, fHeight)`
+- `GetProjectMode(self)` *(new since CC5.1)*
+- `SetProjectMode(self, bPerspective)` *(new since CC5.1)*
 - `GetFitRenderRegionType(self)`
 - `GetFitFovType(self)`
 - `GetNearClippingPlane(self)`
@@ -2788,6 +2982,8 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `GetFarClippingPlaneF(self)`
 - `SetFarClippingPlaneF(self, fFarPlane)`
 - `IsLookAtMode(self, kTime)`
+- `SetCameraLocation(self, eType)` *(new since CC5.1)*
+- `SetWorldView(self, vWorldPosition, vWorldView, vWorldUp)` *(new since CC5.1)*
 
 #### RIClip
 
@@ -3218,6 +3414,7 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `SetMaterialSettings(self, kOptions, strMeshName, strMaterialName)`
 - `CopyMaterial(self, strSrcMeshName, strSrcMaterialName, strDstMeshName, strDstMaterialName)`
 - `GetResourceMapImage(self, strMeshName, strMaterialName, strResourceMapName)`
+- `IsUnique(self, strMeshName, strMaterialName)` *(new since CC5.1)*
 
 #### RIMesh
 
@@ -3232,11 +3429,16 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `GetFacesCount(self)`
 - `GetVertex(self, nIndex, bWorld=False)`
 - `GetVertices(self, bWorld=False)`
+- `SetWorldVertices(self, kWorldVertices)` *(new since CC5.1)*
 - `GetFace(self, nFaceIdx)`
 - `DeleteFaces(self, kFaceIndexs)`
 - `ConvertToAccessory(self, bCurrentShape=True)`
 - `ReplaceMesh(self, strPath, eOption, bReplaceUv, bSplitObjects=False)`
 - `GetStdMaterials(self)`
+- `GetSelectedFaceIndices(self)` *(new since CC5.1)*
+- `SetSelectedFaceIndices(self, kIndices)` *(new since CC5.1)*
+- `GetSelectedVertexIndices(self)` *(new since CC5.1)*
+- `SetSelectedVertexIndices(self, kIndices)` *(new since CC5.1)*
 
 #### RIMocapManager
 
@@ -3279,7 +3481,7 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `BeginCommand(self, kTime, kObjects, kOption)`
 - `EndCommand(self, *args)`
 - `EmbedCommand(self, kTime, kAvatars)`
-- `RemoveTriggeredByAnimation(self, kTime, kMDProps, kAvatarsToRecord)`
+- `RemoveTriggeredByAnimation(self, kTime, kMDProps, kAvatarsToRecord, kMotionPlanningObjects)` *(changed since CC5.1)*
 
 #### RINode
 
@@ -3549,6 +3751,7 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `GetClipCount(self)`
 - `GetClip(self, uIndex)`
 - `GetSkinBones(self)`
+- `GetFacialBone(self, eFacialBone)` *(new since CC5.1)*
 - `GetSelectedBones(self)`
 - `GetEffector(self, eEffector)`
 - `GetReach(self, eEffector)`
@@ -3571,6 +3774,7 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `SetBoneTPosePosition(self, spBone, kPos)`
 - `DeleteClip(self, spClip)`
 - `GetBoneQniqueNames(self)`
+- `AutoPosition(self, spBone)` *(new since CC5.1)*
 
 #### RISky
 
@@ -3917,6 +4121,55 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `AccuTranslate(self, rkTranslate)`
 - `AlmostSame(self, kM, fThreshold)`
 
+#### RMeshInfo
+
+**Methods:**
+
+- `__init__(self)` *(new since CC5.1)*
+
+#### RMeshInfoResult
+
+**Methods:**
+
+- `__init__(self, *args)` *(new since CC5.1)*
+- `__len__(self)` *(new since CC5.1)*
+- `__repr__(self)` *(new since CC5.1)*
+- `__getitem__(self, index)` *(new since CC5.1)*
+- `__setitem__(self, index, val)` *(new since CC5.1)*
+
+#### RMeshProjectionOption
+
+**Methods:**
+
+- `__init__(self)` *(new since CC5.1)*
+
+#### RMeshSubdivisionSetting
+
+**Methods:**
+
+- `__init__(self)` *(new since CC5.1)*
+
+#### RMeshTool
+
+**Methods:**
+
+- `BakeTexture(spSource, spDestination, kOption)` *(new since CC5.1)*
+- `BakeTexturePerChannel(spSource, spDestination, kOption)` *(new since CC5.1)*
+- `PrecheckBakeTexture(spSource, spDestination, kOption)` *(new since CC5.1)*
+- `CreateTransientMeshPreview(strPreviewName, spTarget, kOption)` *(new since CC5.1)*
+- `UpdateTransientMeshPreview(strPreviewName, fOffset)` *(new since CC5.1)*
+- `SetTransientMeshPreviewVisualStyle(strPreviewName, kVisualStyle)` *(new since CC5.1)*
+- `SetTransientMeshPreviewVisible(strPreviewName, bVisible)` *(new since CC5.1)*
+- `DestroyTransientMeshPreview(strPreviewName)` *(new since CC5.1)*
+- `BakeTextureFromFolder(*args)` *(new since CC5.1)*
+- `RunBasicRepair(*args)` *(new since CC5.1)*
+- `ComputeMeshInfo(strInputObj)` *(new since CC5.1)*
+- `InspectObjUv(strInputObj)` *(new since CC5.1)*
+- `RunFixNonManifoldPoly(*args)` *(new since CC5.1)*
+- `ProjectToHighPoly(strLowObjPath, strHighObjPath, strOutputObjPath, kOption)` *(new since CC5.1)*
+- `Uvatlas(strInputObjPath, strOutputObjPath, kOption)` *(new since CC5.1)*
+- `__init__(self)` *(new since CC5.1)*
+
 #### RMessageBoxButton
 
 **Methods:**
@@ -3952,6 +4205,22 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `GetThumbNailFilePath(self)`
 - `SetAutoApplyToCurrentCharacter(self, bAutoApplyToCurrentCharacter)`
 - `GetAutoApplyToCurrentCharacter(self)`
+
+#### RObjUvInfo
+
+**Methods:**
+
+- `__init__(self)` *(new since CC5.1)*
+
+#### RObjUvInfoResult
+
+**Methods:**
+
+- `__init__(self, *args)` *(new since CC5.1)*
+- `__len__(self)` *(new since CC5.1)*
+- `__repr__(self)` *(new since CC5.1)*
+- `__getitem__(self, index)` *(new since CC5.1)*
+- `__setitem__(self, index, val)` *(new since CC5.1)*
 
 #### ROpenPoseKeyPointParam
 
@@ -4111,6 +4380,12 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `SetKeyType(self, eKeyType)`
 - `GetKeyType(self)`
 
+#### RRealtimeRenderOptions
+
+**Methods:**
+
+- `__init__(self)` *(new since CC5.1)*
+
 #### RRgb
 
 **Methods:**
@@ -4253,6 +4528,18 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `MoveToCollection(*args)`
 - `QueryObjectByID(strID)`
 - `__init__(self)`
+
+#### RSearchPaginationInfo
+
+**Methods:**
+
+- `__init__(self)` *(new since CC5.1)*
+
+#### RSearchResultSnapshot
+
+**Methods:**
+
+- `__init__(self)` *(new since CC5.1)*
 
 #### RStGenPackElementInfo
 
@@ -4459,6 +4746,18 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `SetTransform(self, kTransform)`
 - `GetTransform(self)`
 
+#### RTransientMeshPreviewOption
+
+**Methods:**
+
+- `__init__(self)` *(new since CC5.1)*
+
+#### RTransientMeshPreviewVisualStyle
+
+**Methods:**
+
+- `__init__(self)` *(new since CC5.1)*
+
 #### RUdpCallback
 
 **Inherits from:** `RCallback`
@@ -4508,19 +4807,27 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `OpenFilesDialog(*args)`
 - `SaveFileDialog(*args)`
 - `CreateRDialog(*args)`
-- `CreateRDockWidget()`
+- `CreateRDockWidget(*args)` *(changed since CC5.1)*
 - `AddContextMenu(spObject, strText)`
 - `RemoveContextMenu(spObject, pMenu)`
 - `AddContextAction(spObject, strText)`
 - `RemoveContextAction(spObject, pAction)`
 - `LoadLuaUI(strFilePath)`
 - `CallLuaFunction(strFilePath, strFunction, kParam, kReturn)`
+- `SetViewportLabels(*args)` *(new since CC5.1)*
+- `ClearViewportLabels(strOwnerId)` *(new since CC5.1)*
 - `ShowProgressDialog(bShow, bCancelable=False, bPauseRender=True)`
 - `SetProgressStatusString(strStatus)`
 - `PushProgress(fProgress)`
 - `PopProgress()`
 - `IsProgressCancel()`
 - `__init__(self)`
+
+#### RUvatlasOption
+
+**Methods:**
+
+- `__init__(self)` *(new since CC5.1)*
 
 #### RVariant
 
@@ -4566,6 +4873,7 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `Clear(self)`
 - `AddWithWeight(self, vSrc, fWeight)`
 - `AlmostZero(self)`
+- `AlmostSame(self, vV, fThreshold)` *(new since CC5.1)*
 - `__getitem__(self, i)`
 
 #### RVector3
@@ -4651,6 +4959,7 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `Normalize(self)`
 - `Inverse(self)`
 - `AlmostZero(self)`
+- `AlmostSame(self, vV, fThreshold)` *(new since CC5.1)*
 - `__getitem__(self, i)`
 
 #### RVideo
@@ -4659,6 +4968,51 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 
 - `LoadMediaToTarget(strObjName, strFilePath, eAction, fTargetHeight=200.0)`
 - `__init__(self)`
+
+#### RViewportLabel
+
+**Methods:**
+
+- `__init__(self)` *(new since CC5.1)*
+- `SetWorldAnchor(self, vWorldPosition)` *(new since CC5.1)*
+- `SetMeshVertexAnchor(self, spMesh, nVertexIndex)` *(new since CC5.1)*
+- `GetAnchor(self)` *(new since CC5.1)*
+- `GetWorldPosition(self)` *(new since CC5.1)*
+- `GetMesh(self)` *(new since CC5.1)*
+- `GetVertexIndex(self)` *(new since CC5.1)*
+- `GetText(self)` *(new since CC5.1)*
+- `SetText(self, strText)` *(new since CC5.1)*
+- `GetImagePath(self)` *(new since CC5.1)*
+- `SetImagePath(self, strImagePath)` *(new since CC5.1)*
+- `GetImageWidth(self)` *(new since CC5.1)*
+- `SetImageWidth(self, nImageWidth)` *(new since CC5.1)*
+- `GetImageHeight(self)` *(new since CC5.1)*
+- `SetImageHeight(self, nImageHeight)` *(new since CC5.1)*
+- `GetTextGap(self)` *(new since CC5.1)*
+- `SetTextGap(self, fTextGap)` *(new since CC5.1)*
+- `GetTextStyle(self)` *(new since CC5.1)*
+- `SetTextStyle(self, kTextStyle)` *(new since CC5.1)*
+
+#### RViewportTextStyle
+
+**Methods:**
+
+- `__init__(self)` *(new since CC5.1)*
+- `GetFontFamily(self)` *(new since CC5.1)*
+- `SetFontFamily(self, strFontFamily)` *(new since CC5.1)*
+- `GetFontSize(self)` *(new since CC5.1)*
+- `SetFontSize(self, fFontSize)` *(new since CC5.1)*
+- `GetColor(self)` *(new since CC5.1)*
+- `SetColor(self, kColor)` *(new since CC5.1)*
+- `GetBold(self)` *(new since CC5.1)*
+- `SetBold(self, bBold)` *(new since CC5.1)*
+- `GetItalic(self)` *(new since CC5.1)*
+- `SetItalic(self, bItalic)` *(new since CC5.1)*
+- `IsFontFamilySet(self)` *(new since CC5.1)*
+- `IsFontSizeSet(self)` *(new since CC5.1)*
+- `IsColorSet(self)` *(new since CC5.1)*
+- `IsBoldSet(self)` *(new since CC5.1)*
+- `IsItalicSet(self)` *(new since CC5.1)*
 
 #### RVisemeKey
 
@@ -5065,6 +5419,15 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `RApplication_GetContentFilesInFolder(strFolder)`
 - `RApplication_GetCustomContentFolder(eFolderType)`
 - `RApplication_GetContentId(strFilePath)`
+- `RApplication_SetSearchContext(*args)` *(new since CC5.1)*
+- `RApplication_ExecuteSearchByText(strSearchText)` *(new since CC5.1)*
+- `RApplication_ExecuteSearchByImage(strImagePath)` *(new since CC5.1)*
+- `RApplication_WaitForSearchFinish(nTimeoutMs=10000)` *(new since CC5.1)*
+- `RApplication_SetSearchPage(nPage)` *(new since CC5.1)*
+- `RApplication_GetSearchPaginationInfo()` *(new since CC5.1)*
+- `RApplication_GetSearchResultCount()` *(new since CC5.1)*
+- `RApplication_GetSearchResultSnapshot()` *(new since CC5.1)*
+- `RApplication_GetFilePathByContentID(strContentID)` *(new since CC5.1)*
 
 ### RAudio
 
@@ -5097,14 +5460,18 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `RFileIO_SaveThumbnailToFile(strRLFile, strSaveTo)`
 - `RFileIO_ExportObjFile(*args)`
 - `RFileIO_LoadSubstancePainterTextures(spObject, strFolderPath)`
-- `RFileIO_SaveProject(strSavePath)`
+- `RFileIO_LoadProject(strFilePath)` *(new since CC5.1)*
+- `RFileIO_SaveProject(strFilePath)` *(changed since CC5.1)*
 - `RFileIO_SaveFile(spObject, kSaveSetting, strSavePath)`
+- `RFileIO_ExportUsdFile(strFilePath, strPrimeName, fUsdMeterPerUnit, eMaterialType, eIncludeMotionType, ePostEffect, sUsdExportOption)` *(new since CC5.1)*
 - `RFileIO_ExportGoZFile(kObjects, strFolderPath, kSetting)`
 - `RFileIO_ExportMultiPoseGoZFile(kObjects, kFolderPaths, kSettings)`
 - `RFileIO_GetTagsFromFileHeader(strFilePath, kTagList, eType)`
 - `RFileIO_ExportBvhFile(spObject, strFilePath)`
 - `RFileIO_ExportBvhFile2(*args)`
 - `RFileIO_ConvertFbxFileToRLMotion(*args)`
+- `RFileIO_OutputDefaultPresetJson(strObjectFileName, strBasePath)` *(new since CC5.1)*
+- `RFileIO_LoadFacialProfile(strFilePath, spObject=0, bRecordStep=True, bKeepEyeBlinkJawOpen=False)` *(new since CC5.1)*
 
 ### RGlobal
 
@@ -5133,7 +5500,9 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `RGlobal_DoPluginTrialFollowUp(strProductNamePath, nPID)`
 - `RGlobal_IsTrialContentMode()`
 - `RGlobal_IsTrialVersion()`
-- `RGlobal_RemoveAllAnimations(spObject)`
+- `RGlobal_RemoveAllAnimations(spObject, bKeepCurrent=True)` *(changed since CC5.1)*
+- `RGlobal_GetObjectSubdivisionSetting(spObject)` *(new since CC5.1)*
+- `RGlobal_SetObjectSubdivisionSetting(spObject, kSetting)` *(new since CC5.1)*
 - `RGlobal_RenderVideo(*args)`
 - `RGlobal_RenderAudio(*args)`
 - `RGlobal_RenderVideoNormal(*args)`
@@ -5164,6 +5533,8 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `RGlobal_SetPreviewEndTime(kTime)`
 - `RGlobal_SetMotionSettingOptions(eOptions)`
 - `RGlobal_GetMotionSettingOptions()`
+- `RGlobal_SetAuxiliaryLightEnabled(bEnable)` *(new since CC5.1)*
+- `RGlobal_IsAuxiliaryLightEnabled()` *(new since CC5.1)*
 - `RGlobal_GetVisualSettingComponent()`
 - `RGlobal_RenderPreview(*args)`
 - `RGlobal_RenderPreviewNormal(*args)`
@@ -5194,6 +5565,8 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `RGlobal_ShowMemberLoginDialog()`
 - `RGlobal_AddInfoTips(pObjPtr, strImageSource, strFunctionName, strDescription, strVideoURLLinkcountId, strButtonText, strLearnMoreURL)`
 - `RGlobal_SendLogToServer(*args)`
+- `RGlobal_SetRealtimeRenderOptions(kParams)` *(new since CC5.1)*
+- `RGlobal_GetRealtimeRenderOptions()` *(new since CC5.1)*
 
 ### RHeadshot
 
@@ -5273,6 +5646,24 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 
 - `RMatrix3_FromEulerAngle(Oreder, rx, ry, rz)`
 
+### RMeshTool
+
+- `RMeshTool_BakeTexture(spSource, spDestination, kOption)` *(new since CC5.1)*
+- `RMeshTool_BakeTexturePerChannel(spSource, spDestination, kOption)` *(new since CC5.1)*
+- `RMeshTool_PrecheckBakeTexture(spSource, spDestination, kOption)` *(new since CC5.1)*
+- `RMeshTool_CreateTransientMeshPreview(strPreviewName, spTarget, kOption)` *(new since CC5.1)*
+- `RMeshTool_UpdateTransientMeshPreview(strPreviewName, fOffset)` *(new since CC5.1)*
+- `RMeshTool_SetTransientMeshPreviewVisualStyle(strPreviewName, kVisualStyle)` *(new since CC5.1)*
+- `RMeshTool_SetTransientMeshPreviewVisible(strPreviewName, bVisible)` *(new since CC5.1)*
+- `RMeshTool_DestroyTransientMeshPreview(strPreviewName)` *(new since CC5.1)*
+- `RMeshTool_BakeTextureFromFolder(*args)` *(new since CC5.1)*
+- `RMeshTool_RunBasicRepair(*args)` *(new since CC5.1)*
+- `RMeshTool_ComputeMeshInfo(strInputObj)` *(new since CC5.1)*
+- `RMeshTool_InspectObjUv(strInputObj)` *(new since CC5.1)*
+- `RMeshTool_RunFixNonManifoldPoly(*args)` *(new since CC5.1)*
+- `RMeshTool_ProjectToHighPoly(strLowObjPath, strHighObjPath, strOutputObjPath, kOption)` *(new since CC5.1)*
+- `RMeshTool_Uvatlas(strInputObjPath, strOutputObjPath, kOption)` *(new since CC5.1)*
+
 ### RQuaternion
 
 - `RQuaternion_FindQuatBetweenHelper(A, B, NormAB)`
@@ -5344,13 +5735,15 @@ All vector types share identical interfaces (iterator, append, pop, size, etc.).
 - `RUi_OpenFilesDialog(*args)`
 - `RUi_SaveFileDialog(*args)`
 - `RUi_CreateRDialog(*args)`
-- `RUi_CreateRDockWidget()`
+- `RUi_CreateRDockWidget(*args)` *(changed since CC5.1)*
 - `RUi_AddContextMenu(spObject, strText)`
 - `RUi_RemoveContextMenu(spObject, pMenu)`
 - `RUi_AddContextAction(spObject, strText)`
 - `RUi_RemoveContextAction(spObject, pAction)`
 - `RUi_LoadLuaUI(strFilePath)`
 - `RUi_CallLuaFunction(strFilePath, strFunction, kParam, kReturn)`
+- `RUi_SetViewportLabels(*args)` *(new since CC5.1)*
+- `RUi_ClearViewportLabels(strOwnerId)` *(new since CC5.1)*
 - `RUi_ShowProgressDialog(bShow, bCancelable=False, bPauseRender=True)`
 - `RUi_SetProgressStatusString(strStatus)`
 - `RUi_PushProgress(fProgress)`

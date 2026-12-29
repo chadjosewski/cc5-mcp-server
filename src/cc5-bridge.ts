@@ -3,11 +3,25 @@
  */
 
 import type {
+  ApiInfo,
   CC5Avatar,
   CC5Response,
+  HealthInfo,
   MorphCatalog,
   AvatarInfo,
   OperationResult,
+  LoadAssetResult,
+  SelectionResult,
+  DeleteObjectResult,
+  SetSkinShaderResult,
+  ObjectTransformResult,
+  TransferSkinWeightsResult,
+  OpenClothLayerSettingsResult,
+  ConformValues,
+  ConformClothResult,
+  OpenAiMeshGeneratorResult,
+  ListAiMeshesResult,
+  DialogResult,
   CreateAvatarResult,
   DeleteAvatarResult,
   CaptureResult,
@@ -46,15 +60,79 @@ import type {
   ExportFbxResult,
   BakeSkinResult,
   ExportHeadMetaHumanResult,
-  CreateActorMixerOptions,
-  CreateActorMixerResult,
+  JobStatus,
+  MeshStatsResult,
+  MeshListResult,
 } from "./types.js";
+import { getBridgeToken, resetTokenCache } from "./auth.js";
 
 const DEFAULT_BASE_URL = "http://127.0.0.1:5101";
-const _rawTimeout = parseInt(process.env.CC5_REQUEST_TIMEOUT_MS ?? "30000", 10);
+// Must stay above the bridge's 30 s command timeout (cc5-plugin/server.py `_execute_sync`)
+// so its 504 "cancelled" / "running" answer arrives before this client gives up.
+const _rawTimeout = parseInt(process.env.CC5_REQUEST_TIMEOUT_MS ?? "35000", 10);
 const REQUEST_TIMEOUT_MS = Number.isFinite(_rawTimeout) && _rawTimeout > 0 && _rawTimeout <= 300_000
   ? _rawTimeout
-  : 30_000;
+  : 35_000;
+
+/** CC5 could not be reached: the connection failed, or no reply came back in time. */
+export class BridgeUnreachableError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "BridgeUnreachableError";
+  }
+}
+
+/** No reply within the request timeout: CC5 may still be running the command (it is not known to be down). */
+export class BridgeTimeoutError extends BridgeUnreachableError {
+  constructor(message: string) {
+    super(message);
+    this.name = "BridgeTimeoutError";
+  }
+}
+
+/** The bridge answered with an HTTP error status. The message is CC5's own error text when the body has one. */
+export class BridgeHttpError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = "BridgeHttpError";
+  }
+}
+
+function describeFetchFailure(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  // Node's fetch says only "fetch failed"; the cause names the socket error (e.g. ECONNREFUSED).
+  const cause = (err as { cause?: unknown } | null)?.cause;
+  const causeText = cause instanceof Error ? cause.message : "";
+  return causeText && !message.includes(causeText) ? `${message} (${causeText})` : message;
+}
+
+/**
+ * The bridge answers a failed command with HTTP 400 and the command's {success: false, error} result,
+ * a command timeout with 504 {state: "running" | "cancelled", error}, and a command waiting on a CC5 dialog
+ * with 409 {state: "waiting_for_dialog", job_id, dialog, error}. Surface CC5's own text.
+ */
+function describeHttpError(status: number, rawBody: string): string {
+  let body: unknown;
+  try {
+    body = JSON.parse(rawBody);
+  } catch {
+    body = undefined;
+  }
+  const fields = typeof body === "object" && body !== null ? (body as { error?: unknown; state?: unknown }) : {};
+  if (typeof fields.error !== "string" || !fields.error) {
+    return `CC5 bridge error (${status}): ${rawBody}`;
+  }
+  if (status === 504) {
+    const state = fields.state === "running" ? "still running" : typeof fields.state === "string" ? fields.state : "unknown state";
+    return `CC5 timed out (${state}): ${fields.error}`;
+  }
+  return fields.error;
+}
+
+/** The entry browse_content appends when more files matched than its 200-file cap. */
+export function isBrowseTruncation(entry: string): boolean {
+  return entry.startsWith("(truncated");
+}
 
 export class CC5Bridge {
   private baseUrl: string;
@@ -78,29 +156,42 @@ export class CC5Bridge {
   private async request<T>(
     path: string,
     method: "GET" | "POST" = "GET",
-    body?: unknown
+    body?: unknown,
+    timeoutMs: number = REQUEST_TIMEOUT_MS,
   ): Promise<T> {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const options: RequestInit = {
-        method,
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-      };
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      const token = getBridgeToken();
+      if (token) headers["X-CC5-Token"] = token;
+      const options: RequestInit = { method, headers, signal: controller.signal };
 
       if (body !== undefined) {
         options.body = JSON.stringify(body);
       }
 
-      const response = await fetch(`${this.baseUrl}${path}`, options);
+      let response: Response;
+      try {
+        response = await fetch(`${this.baseUrl}${path}`, options);
+      } catch (err) {
+        if ((err as { name?: string } | null)?.name === "AbortError") {
+          throw new BridgeTimeoutError(
+            `No reply from CC5 within ${timeoutMs / 1000}s. CC5 may still be running this command; ` +
+            "check the scene (list_avatars / capture_viewport) before retrying.");
+        }
+        throw new BridgeUnreachableError(describeFetchFailure(err), { cause: err });
+      }
+
+      if (response.status === 401) {
+        resetTokenCache();
+        throw new BridgeHttpError(
+          "CC5 rejected the bridge token. Start Character Creator 5 at least once so it writes its token, then try again", 401);
+      }
 
       if (!response.ok) {
-        const errorBody = await response.text();
-        throw new Error(
-          `CC5 bridge error (${response.status}): ${errorBody}`
-        );
+        throw new BridgeHttpError(describeHttpError(response.status, await response.text()), response.status);
       }
 
       const data = (await response.json()) as CC5Response<T>;
@@ -119,14 +210,25 @@ export class CC5Bridge {
     }
   }
 
-  async healthCheck(): Promise<boolean> {
+  /**
+   * GET /health: what the bridge answers, or null when it cannot be reached or answers badly. Never throws. From a
+   * plugin that reports CC5's version the answer has `cc5_version`; an older one has not.
+   */
+  async getHealth(): Promise<HealthInfo | null> {
     try {
-      await this.request<{ status: string }>("/health");
-      return true;
+      return await this.request<HealthInfo>("/health");
     } catch (err) {
-      console.error("[CC5 Bridge] healthCheck failed:", err);
-      return false;
+      console.error("[CC5 Bridge] getHealth failed:", err);
+      return null;
     }
+  }
+
+  /**
+   * GET /api (needs the token): the bridge's API version and CC5's version and edition. Throws as request does.
+   * timeoutMs: a quick check (check_cc5_connection) must not wait out the full request timeout on a busy CC5.
+   */
+  async getApiInfo(timeoutMs: number = 3000): Promise<ApiInfo> {
+    return this.request<ApiInfo>("/api", "GET", undefined, timeoutMs);
   }
 
   async getAvatars(): Promise<CC5Avatar[]> {
@@ -177,9 +279,10 @@ export class CC5Bridge {
     return this.request<DeleteAvatarResult>("/avatar/delete", "POST", { name });
   }
 
-  async loadAsset(filePath: string): Promise<OperationResult> {
-    return this.request<OperationResult>("/asset/load", "POST", {
+  async loadAsset(filePath: string, target?: string): Promise<LoadAssetResult> {
+    return this.request<LoadAssetResult>("/asset/load", "POST", {
       file_path: filePath,
+      ...(target !== undefined ? { target } : {}),
     });
   }
 
@@ -262,8 +365,9 @@ export class CC5Bridge {
 
   async frameCamera(
     view: string,
-  ): Promise<{ success: boolean; view?: string; camera?: string; error?: string }> {
-    return this.request("/camera/frame", "POST", { view });
+    target?: string,
+  ): Promise<{ success: boolean; view?: string; camera?: string; framed?: string; error?: string }> {
+    return this.request("/camera/frame", "POST", target === undefined ? { view } : { view, target });
   }
 
   // --- Lights ---
@@ -488,10 +592,14 @@ export class CC5Bridge {
     });
   }
 
-  async browseContent(folderType: string): Promise<string[]> {
-    return this.request<string[]>("/content/browse", "POST", {
-      folder_type: folderType,
-    });
+  /**
+   * Content files of one category. With `query`, CC5 keeps only file names containing every word, before
+   * its 200-file cap. A list cut at the cap ends with a "(truncated: ..." entry (see isBrowseTruncation).
+   */
+  async browseContent(folderType: string, query?: string): Promise<string[]> {
+    const body: Record<string, unknown> = { folder_type: folderType };
+    if (query) body.query = query;
+    return this.request<string[]>("/content/browse", "POST", body);
   }
 
   // --- Convenience Color Shortcuts (Tier 3) ---
@@ -529,19 +637,176 @@ export class CC5Bridge {
     return this.request<{ success: boolean; output?: string; result?: string; error?: string }>("/exec/python", "POST", { code });
   }
 
-  // --- ActorMIXER PRO: Create Mixer Assets ---
+  // --- Jobs: long operations polled to completion ---
 
-  async createActorMixer(opts: CreateActorMixerOptions): Promise<CreateActorMixerResult> {
-    const body: Record<string, unknown> = {
-      confirm_create: opts.confirm_create ?? false,
-    };
-    if (opts.morph_name !== undefined) body.morph_name = opts.morph_name;
-    if (opts.slider_path !== undefined) body.slider_path = opts.slider_path;
-    if (opts.use_parts_folder !== undefined) body.use_parts_folder = opts.use_parts_folder;
-    if (opts.head_parts !== undefined) body.head_parts = opts.head_parts;
-    if (opts.body_parts !== undefined) body.body_parts = opts.body_parts;
-    if (opts.save_presets !== undefined) body.save_presets = opts.save_presets;
-    if (opts.save_avatar_presets !== undefined) body.save_avatar_presets = opts.save_avatar_presets;
-    return this.request<CreateActorMixerResult>("/actor_mixer/create", "POST", body);
+  async startJob(action: string, params: Record<string, unknown>): Promise<{ job_id: string }> {
+    return this.request<{ job_id: string }>("/jobs/start", "POST", { action, params });
+  }
+
+  async getJob(jobId: string): Promise<JobStatus> {
+    return this.request<JobStatus>("/jobs/status", "POST", { job_id: jobId });
+  }
+
+  // --- Pipeline ---
+
+  async getMeshStats(): Promise<MeshStatsResult> {
+    return this.request<MeshStatsResult>("/pipeline/mesh_stats", "POST", {});
+  }
+
+  async applyPose(filePath: string): Promise<OperationResult & { method?: string }> {
+    return this.request("/pipeline/pose", "POST", { file_path: filePath });
+  }
+
+  async saveCharacter(outputPath: string): Promise<OperationResult & { path?: string }> {
+    return this.request("/pipeline/save_character", "POST", { output_path: outputPath });
+  }
+
+  async exportObj(outputPath: string, yUp: boolean = true): Promise<OperationResult & { path?: string; signature?: string }> {
+    return this.request("/pipeline/export_obj", "POST", { output_path: outputPath, y_up: yUp });
+  }
+
+  async listMeshes(): Promise<MeshListResult> {
+    return this.request<MeshListResult>("/pipeline/meshes", "POST", {});
+  }
+
+  async replaceMeshFromObj(meshName: string, objPath: string): Promise<OperationResult> {
+    return this.request<OperationResult>("/pipeline/replace_mesh", "POST", { mesh_name: meshName, obj_path: objPath });
+  }
+
+  /**
+   * strength (0-100) is for channel 'diffuse_blend' only and is sent only when given. For diffuse_blend the result has
+   * the strength set (0-1), what CC5 reads back (`read`), and `stale` when that read differs (CC5's read lags until it
+   * renders).
+   */
+  async loadTexture(meshName: string, materialName: string, channel: string, imagePath: string, strength?: number):
+    Promise<OperationResult & { strength?: number; read?: number | null; stale?: boolean }> {
+    return this.request("/pipeline/load_texture", "POST", {
+      mesh_name: meshName, material_name: materialName, channel, image_path: imagePath,
+      ...(strength !== undefined ? { strength } : {}),
+    });
+  }
+
+  async loadSubstanceTextures(folder: string): Promise<OperationResult> {
+    return this.request("/pipeline/substance_import", "POST", { folder });
+  }
+
+  /** strengths: what CC5 reads back per material (0-1); stale: the materials whose read differs from the strength set. */
+  async applySkinOverlay(imagePath: string, region: string, strength: number):
+    Promise<OperationResult & { applied_to?: string[]; strengths?: Record<string, number>; stale?: string[] }> {
+    return this.request("/skin/overlay", "POST", { image_path: imagePath, region, strength });
+  }
+
+  async removeSkinOverlay(region: string):
+    Promise<OperationResult & { removed_from?: string[]; no_overlay?: string[]; notes?: string[] }> {
+    return this.request("/skin/overlay/remove", "POST", { region });
+  }
+
+  async setSkinCondition(condition: string, amount: number, region: string, baseRgb?: [number, number, number]): Promise<OperationResult & { applied_to?: string[] }> {
+    return this.request("/skin/condition", "POST", { condition, amount, region, base_rgb: baseRgb });
+  }
+
+  async setWrinkleStrength(strength: number): Promise<OperationResult> {
+    return this.request("/skin/wrinkle", "POST", { strength });
+  }
+
+  /** One Digital Human skin shader parameter on every Std_Skin_* material (one undo step). */
+  async setSkinShader(parameterName: string, values: number[]): Promise<SetSkinShaderResult> {
+    return this.request<SetSkinShaderResult>("/skin/shader", "POST", { parameter_name: parameterName, values });
+  }
+
+  async loadFacialProfile(filePath: string): Promise<OperationResult> {
+    return this.request("/builder/facial_profile", "POST", { file_path: filePath });
+  }
+
+  // --- Scene selection ---
+
+  async selectObjects(names: string[], add = false): Promise<SelectionResult> {
+    return this.request<SelectionResult>("/scene/select", "POST", { names, add });
+  }
+
+  async getSelection(): Promise<SelectionResult> {
+    return this.request<SelectionResult>("/scene/selection", "POST", {});
+  }
+
+  async clearSelection(): Promise<SelectionResult> {
+    return this.request<SelectionResult>("/scene/selection/clear", "POST", {});
+  }
+
+  /** Delete props, lights and worn items by name (one undo step); characters and the camera are refused. */
+  async deleteObject(names: string[]): Promise<DeleteObjectResult> {
+    return this.request<DeleteObjectResult>("/scene/delete", "POST", { names });
+  }
+
+  async getObjectTransform(name: string): Promise<ObjectTransformResult> {
+    return this.request<ObjectTransformResult>("/scene/transform", "POST", { name });
+  }
+
+  /** Move (cm) and/or scale a prop, light or character, keeping its rotation (one undo step). */
+  async setObjectTransform(
+    name: string,
+    position?: [number, number, number],
+    scale?: number | [number, number, number],
+  ): Promise<ObjectTransformResult> {
+    const body: Record<string, unknown> = { name };
+    if (position !== undefined) body.position = position;
+    if (scale !== undefined) body.scale = scale;
+    return this.request<ObjectTransformResult>("/scene/transform/set", "POST", body);
+  }
+
+  /**
+   * Turn a worn accessory into skinned clothing with CC5 5.2's skin-weight transfer (one CC5 undo step). With openWindow
+   * nothing is transferred: the plugin selects the item and triggers CC5's Transfer Skin Weights command instead. template
+   * and openWindow are sent only when given; the plugin's defaults are "Default" and false.
+   */
+  async transferSkinWeights(itemName: string, template?: string, openWindow?: boolean): Promise<TransferSkinWeightsResult> {
+    const body: Record<string, unknown> = { item_name: itemName };
+    if (template !== undefined) body.template = template;
+    if (openWindow !== undefined) body.open_window = openWindow;
+    return this.request<TransferSkinWeightsResult>("/scene/transfer_skin_weights", "POST", body);
+  }
+
+  /**
+   * Open CC5 5.2's Cloth Layer Settings panel for the user, where each garment's Cloth Type is set. The plugin triggers the
+   * menu command only while it is not checked (it is a toggle: a trigger on an open panel would close it) and answers
+   * already_open when it left an open panel alone.
+   */
+  async openClothLayerSettings(): Promise<OpenClothLayerSettingsResult> {
+    return this.request<OpenClothLayerSettingsResult>("/scene/cloth_layer_settings", "POST", {});
+  }
+
+  /**
+   * Set a worn garment's cloth conform values (CC5 5.2) and let CC5 recalculate its fit, as one undo step. settings holds one
+   * or more of the verified names, each a finite number; the plugin refuses any other name and reads every value back.
+   */
+  async conformCloth(itemName: string, settings: ConformValues): Promise<ConformClothResult> {
+    return this.request<ConformClothResult>("/scene/conform_cloth", "POST", { item_name: itemName, settings });
+  }
+
+  // --- AI Mesh Generator (CC5 5.2) ---
+
+  /**
+   * Open CC5 5.2's AI Mesh Generator panel for the user, or with queue its Task Queue window. The plugin only triggers the
+   * menu command: nothing is filled in, clicked or started. queue is sent only when given; the plugin's default is false.
+   */
+  async openAiMeshGenerator(queue?: boolean): Promise<OpenAiMeshGeneratorResult> {
+    const body: Record<string, unknown> = {};
+    if (queue !== undefined) body.queue = queue;
+    return this.request<OpenAiMeshGeneratorResult>("/builder/ai_mesh/open", "POST", body);
+  }
+
+  /** The results and concept images the AI Mesh Generator saved, read from disk by the plugin (nothing is sent to CC5's generator). */
+  async listAiMeshes(): Promise<ListAiMeshesResult> {
+    return this.request<ListAiMeshesResult>("/builder/ai_mesh/list", "POST", {});
+  }
+
+  // --- CC5 dialogs (served even while a command waits inside one) ---
+
+  /** timeoutMs: a quick check (check_cc5_connection) must not wait out the full request timeout on a busy CC5. */
+  async getDialog(timeoutMs?: number): Promise<DialogResult> {
+    return this.request<DialogResult>("/dialog", "POST", {}, timeoutMs);
+  }
+
+  async answerDialog(button: string, expect?: string): Promise<DialogResult> {
+    return this.request<DialogResult>("/dialog/answer", "POST", { button, ...(expect !== undefined ? { expect } : {}) });
   }
 }
