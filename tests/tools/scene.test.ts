@@ -4,7 +4,7 @@
  * The check_cc5_connection handler has its own try/catch with specific behavior.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { registerSceneTools } from "../../src/tools/scene.js";
 import {
   createMockBridge,
@@ -17,6 +17,7 @@ import type { MockBridge } from "../helpers/mock-bridge.js";
 import type { CC5Avatar, AvatarInfo, CreateAvatarResult, CaptureResult } from "../../src/types.js";
 
 import { createMockServer } from "../helpers/mock-server.js";
+import { BridgeHttpError, BridgeTimeoutError } from "../../src/cc5-bridge.js";
 
 // ── setup ─────────────────────────────────────────────────────────────────────
 
@@ -29,6 +30,16 @@ beforeEach(() => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   registerSceneTools(server as any, bridge as any);
 });
+
+// What a CC5 5.2 bridge answers on /health and /api, and the line check_cc5_connection makes of it (its second line).
+const HEALTH_52 = { status: "ok", service: "cc5-mcp-bridge", version: "1.1.0", cc5_version: [5, 20, 2228] };
+const API_52 = { service: "cc5-mcp-bridge", version: "1.1.0", cc5_version: [5, 20, 2228], cc5_edition: "CC5PIPE" };
+const VERSION_LINE = "CC5 version: 5.20.2228 (edition CC5PIPE).";
+
+function mockConnected(): void {
+  bridge.getHealth.mockResolvedValue(HEALTH_52);
+  bridge.getApiInfo.mockResolvedValue(API_52);
+}
 
 // ── registration ──────────────────────────────────────────────────────────────
 
@@ -215,39 +226,113 @@ describe("get_avatar_info handler", () => {
 
 describe("check_cc5_connection handler", () => {
   it("returns connected message when bridge is healthy", async () => {
-    bridge.healthCheck.mockResolvedValue(true);
+    mockConnected();
+    bridge.getDialog.mockResolvedValue({ success: true, dialog: null, waiting_job: null });
     const handler = server.getRegisteredTool("check_cc5_connection");
     const result = await handler({});
     expect(result.content[0].text).toContain("connected and ready");
   });
 
-  it("returns not-responding message when healthCheck returns false", async () => {
-    bridge.healthCheck.mockResolvedValue(false);
+  it("returns not-responding message when getHealth returns null", async () => {
+    bridge.getHealth.mockResolvedValue(null);
     const handler = server.getRegisteredTool("check_cc5_connection");
     const result = await handler({});
     expect(result.content[0].text).toContain("NOT responding");
     expect(result.content[0].text).toContain("Character Creator 5");
   });
 
-  it("returns not-responding message when healthCheck throws", async () => {
-    bridge.healthCheck.mockRejectedValue(new Error("ECONNREFUSED"));
+  it("returns not-responding message when getHealth throws", async () => {
+    bridge.getHealth.mockRejectedValue(new Error("ECONNREFUSED"));
     const handler = server.getRegisteredTool("check_cc5_connection");
     const result = await handler({});
     expect(result.content[0].text).toContain("NOT responding");
   });
 
-  it("calls bridge.healthCheck once per invocation", async () => {
-    bridge.healthCheck.mockResolvedValue(true);
+  it("says only that the bridge is not responding, and asks /api nothing, when /health gets no answer", async () => {
+    bridge.getHealth.mockResolvedValue(null);
+    const result = await server.getRegisteredTool("check_cc5_connection")({});
+    expect(result.content[0].text).toBe("CC5 bridge is NOT responding. Make sure Character Creator 5 is running " +
+      "with the MCP Bridge plugin loaded.");
+    expect(bridge.getApiInfo).not.toHaveBeenCalled();
+    expect(bridge.getDialog).not.toHaveBeenCalled();
+  });
+
+  it("calls bridge.getHealth once per invocation", async () => {
+    mockConnected();
     const handler = server.getRegisteredTool("check_cc5_connection");
     await handler({});
-    expect(bridge.healthCheck).toHaveBeenCalledTimes(1);
+    expect(bridge.getHealth).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks /api once per invocation, for the edition, and waits at most 3 s for it", async () => {
+    mockConnected();
+    await server.getRegisteredTool("check_cc5_connection")({});
+    expect(bridge.getApiInfo).toHaveBeenCalledTimes(1);
+    // A busy CC5 must not hold the quick check for the full request timeout. No argument is the bridge's own 3 s
+    // default, which tests/cc5-bridge.test.ts pins.
+    const [timeoutMs] = bridge.getApiInfo.mock.calls[0];
+    expect(timeoutMs ?? 3000).toBeLessThanOrEqual(3000);
   });
 
   it("returns content with type 'text'", async () => {
-    bridge.healthCheck.mockResolvedValue(true);
+    mockConnected();
     const handler = server.getRegisteredTool("check_cc5_connection");
     const result = await handler({});
     expect(result.content[0].type).toBe("text");
+  });
+});
+
+describe("check_cc5_connection reports the CC5 version", () => {
+  beforeEach(() => {
+    bridge.getDialog.mockResolvedValue({ success: true, dialog: null, waiting_job: null });
+  });
+
+  it("reports the CC5 version as its second line", async () => {
+    mockConnected();
+    const text = (await server.getRegisteredTool("check_cc5_connection")({})).content[0].text as string;
+    expect(text.split("\n")[1]).toBe("CC5 version: 5.20.2228 (edition CC5PIPE).");
+    expect(text).toBe("CC5 bridge is connected and ready.\nCC5 version: 5.20.2228 (edition CC5PIPE).");
+  });
+
+  it("/api fails: the version line has no edition", async () => {
+    bridge.getHealth.mockResolvedValue(HEALTH_52);
+    const failures = [new BridgeHttpError("Unauthorized", 401), new BridgeTimeoutError("No reply from CC5 within 3s.")];
+    for (const failure of failures) {
+      bridge.getApiInfo.mockRejectedValue(failure);
+      const result = await server.getRegisteredTool("check_cc5_connection")({});
+      expect(result.isError).toBeUndefined();
+      expect(result.content[0].text).toBe("CC5 bridge is connected and ready.\nCC5 version: 5.20.2228.");
+    }
+  });
+
+  it("/api gives no edition (an older plugin, or CC5 gave none, or an empty one): the line has none", async () => {
+    bridge.getHealth.mockResolvedValue(HEALTH_52);
+    const noEdition = [undefined, { service: "cc5-mcp-bridge", version: "1.1.0" }, { cc5_edition: null },
+      { cc5_edition: "" }];
+    for (const api of noEdition) {
+      bridge.getApiInfo.mockResolvedValue(api);
+      const text = (await server.getRegisteredTool("check_cc5_connection")({})).content[0].text as string;
+      expect(text).toBe("CC5 bridge is connected and ready.\nCC5 version: 5.20.2228.");
+    }
+  });
+
+  it("a plugin that predates version reporting (no cc5_version in /health): says to reinstall it", async () => {
+    bridge.getHealth.mockResolvedValue({ status: "ok", service: "cc5-mcp-bridge", version: "1.1.0" });
+    bridge.getApiInfo.mockResolvedValue({ service: "cc5-mcp-bridge", version: "1.1.0" });
+    const result = await server.getRegisteredTool("check_cc5_connection")({});
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0].text).toBe("CC5 bridge is connected and ready.\nCC5 version: not reported (the " +
+      "installed CC5 plugin predates version reporting: reinstall it with install-plugin.ps1 (Administrator), then " +
+      "restart CC5).");
+  });
+
+  it("CC5 gave no version (cc5_version null): says it is unknown", async () => {
+    bridge.getHealth.mockResolvedValue({ ...HEALTH_52, cc5_version: null });
+    bridge.getApiInfo.mockResolvedValue({ ...API_52, cc5_version: null });
+    const result = await server.getRegisteredTool("check_cc5_connection")({});
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0].text).toBe(
+      "CC5 bridge is connected and ready.\nCC5 version: unknown (CC5 did not report it).");
   });
 });
 
@@ -331,6 +416,38 @@ describe("delete_avatar handler", () => {
     const result = await handler({ name: "Camila" });
     expect(result.content[0].text).toContain("CC5 bridge error: CC5 not running");
   });
+
+  it("shows the plugin's notes, such as the selection it cleared before the delete (F-92)", async () => {
+    // Live: CC5 crashed deleting Kevin while his uniform pants were selected (load_asset leaves the loaded item selected).
+    const cleared = "CC5's selection (Pants) was cleared before the delete: deleting a character while one of its " +
+      "worn items is selected can crash CC5 (F-92).";
+    bridge.deleteAvatar.mockResolvedValue({ success: true, removed: ["Kevin"], notes: [cleared] });
+    const result = await server.getRegisteredTool("delete_avatar")({ name: "Kevin" });
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0].text).toBe(`Deleted avatar(s): Kevin\n${cleared}`);
+  });
+
+  // Review #2 (F-92): delete_avatar fails closed. When CC5's selection could not be read, or held something and could
+  // not be cleared, nothing is deleted (cc5_api.DELETE_SELECTION_NOT_CLEARED, DELETE_SELECTION_NOT_READ); the
+  // WARNING note of a delete that went ahead anyway is gone.
+  it("reports a delete CC5 refused because its selection could not be cleared as an error that deleted nothing (F-92)", async () => {
+    const crash = "deleting a character while one of its worn items is selected can crash CC5 (F-92). Run " +
+      "clear_selection, then delete again.";
+    const notCleared = `CC5's selection (Pants) could not be cleared, so nothing was deleted: ${crash}`;
+    const notRead = `CC5's selection could not be read or cleared, so nothing was deleted: ${crash}`;
+    for (const error of [notCleared, notRead]) {
+      bridge.deleteAvatar.mockResolvedValue({ success: false, error });
+      const result = await server.getRegisteredTool("delete_avatar")({ name: "Kevin" });
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toBe(`Failed: ${error}`);
+    }
+    // Through the real bridge a refused command is an HTTP 400, and the tool shows CC5's text as it is.
+    bridge.deleteAvatar.mockRejectedValue(new BridgeHttpError(notCleared, 400));
+    const refused = await server.getRegisteredTool("delete_avatar")({ name: "Kevin" });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0].text).toBe(notCleared);
+    expect(refused.content[0].text).not.toContain("Deleted avatar(s)");
+  });
 });
 
 // ── capture_viewport ──────────────────────────────────────────────────────────
@@ -386,6 +503,37 @@ describe("capture_viewport handler", () => {
     expect(bridge.captureViewport).toHaveBeenCalledWith("C:/temp/capture.png", undefined, undefined);
   });
 
+  it("returns the path and the plugin's warning for a render too large to send, without a desktop screenshot", async () => {
+    // Live (F-58): the TypeScript fallback copied a full-screen screenshot over the real render.
+    bridge.captureViewport.mockResolvedValue({ success: true, path: "C:/t/cc5_captures/cc5_viewport_1.png",
+      warning: "Image too large to embed (35000000 bytes). Read from path directly." });
+    const result = await server.getRegisteredTool("capture_viewport")({ width: 7680, height: 4320 });
+    expect(result.content).toHaveLength(1);
+    expect(result.content[0].text).toBe("Viewport captured: C:/t/cc5_captures/cc5_viewport_1.png\n" +
+      "Image too large to embed (35000000 bytes). Read from path directly.");
+  });
+
+  it("says the image was not sent back when the plugin gives only a path", async () => {
+    bridge.captureViewport.mockResolvedValue({ success: true, path: "C:/t/cc5_captures/cc5_viewport_2.png" });
+    const result = await server.getRegisteredTool("capture_viewport")({});
+    expect(result.content).toEqual([{ type: "text",
+      text: "Viewport captured: C:/t/cc5_captures/cc5_viewport_2.png\nThe image was not sent back: open the file." }]);
+  });
+
+  it("is an error when CC5 sends neither the image nor its path", async () => {
+    bridge.captureViewport.mockResolvedValue({ success: true });
+    const result = await server.getRegisteredTool("capture_viewport")({});
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toBe("CC5 reported a capture but sent neither the image nor its file path.");
+  });
+
+  it("shows CC5's own text when no file was written (the plugin answers 400; C2 review)", async () => {
+    bridge.captureViewport.mockRejectedValue(new BridgeHttpError("RenderImage did not create file at C:/t/x.png", 400));
+    const result = await server.getRegisteredTool("capture_viewport")({});
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toBe("RenderImage did not create file at C:/t/x.png");
+  });
+
   it("calls bridge.captureViewport with undefined when no path given", async () => {
     const captured: CaptureResult = { success: true, path: "/tmp/snap.png" };
     bridge.captureViewport.mockResolvedValue(captured);
@@ -407,6 +555,46 @@ describe("capture_viewport handler", () => {
     const result = await handler({ output_path: "C:/temp/capture.png" });
     expect(result.content[0].type).toBe("image");
     expect(result.content[1].type).toBe("text");
+  });
+
+  // F-104 (live): a capture's undo took back a load CC5 had not finished; the plugin says so in a WARNING note
+  // (cc5_api.CAPTURE_UNDO_REDONE).
+  const UNDO_REDONE = "WARNING: CC5 had not finished the change before this capture (a load still running), so the " +
+    "capture's own undo took that change back; it was put back with a redo (F-104). Check the scene.";
+
+  it("shows every note the plugin returns, each on its own line of the text block beside the image (F-104)", async () => {
+    const warning = UNDO_REDONE;
+    bridge.captureViewport.mockResolvedValue({ ...CAPTURE_SUCCESS, notes: [warning, "Rendered at 1280x720."] });
+    const result = await server.getRegisteredTool("capture_viewport")({ output_path: "C:/temp/capture.png" });
+    expect(result.isError).toBeUndefined();
+    expect(result.content).toHaveLength(2);
+    expect(result.content[0]).toEqual({ type: "image", data: CAPTURE_SUCCESS.base64, mimeType: "image/png" });
+    expect(result.content[1]).toEqual({ type: "text",
+      text: `Viewport captured: C:/temp/capture.png\n${warning}\nRendered at 1280x720.` });
+  });
+
+  it("shows the notes with a render too large to send, with no path, and with a failure (F-104)", async () => {
+    const warning = UNDO_REDONE;
+    const handler = server.getRegisteredTool("capture_viewport");
+    bridge.captureViewport.mockResolvedValueOnce({ success: true, path: "C:/t/cc5_captures/cc5_viewport_3.png",
+      warning: "Image too large to embed (35000000 bytes). Read from path directly.", notes: [warning] });
+    expect((await handler({})).content).toEqual([{ type: "text", text: "Viewport captured: " +
+      "C:/t/cc5_captures/cc5_viewport_3.png\nImage too large to embed (35000000 bytes). Read from path directly.\n" +
+      warning }]);
+    bridge.captureViewport.mockResolvedValueOnce({ success: true, notes: [warning] });
+    const none = await handler({});
+    expect(none.isError).toBe(true);
+    expect(none.content[0].text).toBe(`CC5 reported a capture but sent neither the image nor its file path.\n${warning}`);
+    bridge.captureViewport.mockResolvedValueOnce({ success: false, error: "RenderImage failed", notes: [warning] });
+    const failed = await handler({});
+    expect(failed.isError).toBe(true);
+    expect(failed.content[0].text).toBe(`Failed: RenderImage failed\n${warning}`);
+  });
+
+  it("says it captures one view only and points fit checks to check_fit (F-44)", () => {
+    const description = server.tool.mock.calls.find((c) => c[0] === "capture_viewport")?.[1] as string;
+    expect(description).toContain("One view only");
+    expect(description).toContain("check_fit");
   });
 });
 
@@ -453,5 +641,178 @@ describe("set_subdivision_level handler", () => {
     const handler = server.getRegisteredTool("set_subdivision_level");
     const result = await handler({ level: 2 });
     expect(result.content[0].text).toContain("CC5 bridge error: CC5 crashed");
+  });
+});
+
+describe("scene failures carry isError", () => {
+  it("check_cc5_connection: not responding", async () => {
+    bridge.getHealth.mockResolvedValue(null);
+    expect((await server.getRegisteredTool("check_cc5_connection")({})).isError).toBe(true);
+  });
+
+  it("check_cc5_connection: getHealth throws", async () => {
+    bridge.getHealth.mockRejectedValue(new Error("ECONNREFUSED"));
+    expect((await server.getRegisteredTool("check_cc5_connection")({})).isError).toBe(true);
+  });
+
+  it("check_cc5_connection: connected is not an error", async () => {
+    mockConnected();
+    expect((await server.getRegisteredTool("check_cc5_connection")({})).isError).toBeUndefined();
+  });
+
+  it("capture_viewport: bad path, success:false, throw", async () => {
+    const handler = server.getRegisteredTool("capture_viewport");
+    expect((await handler({ output_path: "C:/out/frame.jpg" })).isError).toBe(true);
+    bridge.captureViewport.mockResolvedValue({ success: false, error: "no render context" });
+    expect((await handler({})).isError).toBe(true);
+    bridge.captureViewport.mockRejectedValue(new Error("render failed"));
+    expect((await handler({})).isError).toBe(true);
+  });
+
+  it("capture_viewport: success is not an error", async () => {
+    bridge.captureViewport.mockResolvedValue(CAPTURE_SUCCESS);
+    expect((await server.getRegisteredTool("capture_viewport")({ output_path: "C:/temp/capture.png" })).isError).toBeUndefined();
+  });
+});
+
+describe("check_cc5_connection reports an open dialog (F-23)", () => {
+  it("says connected and ready when no dialog is open", async () => {
+    mockConnected();
+    bridge.getDialog.mockResolvedValue({ success: true, dialog: null, waiting_job: null });
+    const r = await server.getRegisteredTool("check_cc5_connection")({});
+    expect(r.content[0].text).toBe(`CC5 bridge is connected and ready.\n${VERSION_LINE}`);
+  });
+
+  it("says commands wait while a CC5 dialog is open", async () => {
+    mockConnected();
+    bridge.getDialog.mockResolvedValue({ success: true, waiting_job: null,
+      dialog: { title: "Character Creator 5", text: "Unsaved project data found.", buttons: ["OK", "Cancel"] } });
+    const text = (await server.getRegisteredTool("check_cc5_connection")({})).content[0].text as string;
+    expect(text).toContain(`CC5 bridge is connected.\n${VERSION_LINE}\nBut CC5 has a dialog open`);
+    expect(text).toContain("Unsaved project data found.");
+  });
+});
+
+describe("check_cc5_connection does not wait on a busy CC5 (review of F-23)", () => {
+  it("asks for the dialog with a short timeout", async () => {
+    mockConnected();
+    bridge.getDialog.mockRejectedValue(new Error("No reply from CC5 within 3s"));
+    const text = (await server.getRegisteredTool("check_cc5_connection")({})).content[0].text as string;
+    expect(bridge.getDialog).toHaveBeenCalledWith(3000);
+    expect(text).toContain("Could not check for an open CC5 dialog within 3 s");
+  });
+});
+
+describe("check_cc5_connection after the Batch C live check (F-56, F-59)", () => {
+  beforeEach(() => mockConnected());
+
+  it("reports a progress window as CC5 being busy, not as a question to answer", async () => {
+    bridge.getDialog.mockResolvedValue({ success: true, waiting_job: null,
+      dialog: { title: "Exporting", text: "Exporting FBX...", buttons: ["Cancel"], progress: true } });
+    const text = (await server.getRegisteredTool("check_cc5_connection")({})).content[0].text as string;
+    expect(text).toBe("CC5 bridge is connected.\n" + VERSION_LINE +
+      '\nCC5 is busy: progress window "Exporting" (Exporting FBX...). ' +
+      "It closes when the command finishes. Do not cancel it unless the user asks; they cancel it in CC5.");
+  });
+
+  it("behind a dialog no MCP command opened: commands fail after about 5 s, and the user is asked first", async () => {
+    bridge.getDialog.mockResolvedValue({ success: true, waiting_job: null,
+      dialog: { title: "Character Creator 5", text: "Replace?", buttons: ["Replace", "Cancel"], progress: false } });
+    const text = (await server.getRegisteredTool("check_cc5_connection")({})).content[0].text as string;
+    expect(text).toBe("CC5 bridge is connected.\n" + VERSION_LINE +
+      "\nBut CC5 has a dialog open. Other commands do not run until it is " +
+      "closed (they fail after about 5 s):\nCC5 dialog \"Character Creator 5\":\nReplace?\nButtons: Replace, Cancel\n" +
+      "No MCP command is waiting on this dialog: it may be the user's own, so ask the user before answering it.");
+  });
+
+  it("behind a dialog an MCP command is waiting on: direct commands are cancelled after ~30 s, jobs wait (F-59)", async () => {
+    bridge.getDialog.mockResolvedValue({ success: true, waiting_job: "cmd_ab12cd34_7",
+      dialog: { title: "Character Creator 5", text: "Replace?", buttons: ["Replace", "Cancel"], progress: false } });
+    const text = (await server.getRegisteredTool("check_cc5_connection")({})).content[0].text as string;
+    expect(text).toBe("CC5 bridge is connected.\n" + VERSION_LINE +
+      "\nBut CC5 has a dialog open that an MCP command is waiting on. " +
+      "Nothing else starts until it is answered: a direct command sent now is cancelled after about 30 s; a job " +
+      "(export, import, recipe step) stays queued and runs after the answer. get_cc5_dialog and answer_cc5_dialog " +
+      "still work:\nCC5 dialog \"Character Creator 5\":\nReplace?\nButtons: Replace, Cancel\n" +
+      "Job cmd_ab12cd34_7 is waiting on this answer; read its result with job_status after answering.");
+  });
+
+  // Review #4: for a window with no buttons, the reply offered answer_cc5_dialog and said it waits for an answer, then
+  // quoted formatDialog's "no MCP tool can close it".
+  it("behind a window with no buttons an MCP command waits in: it is closed in CC5, and answer_cc5_dialog is not offered", async () => {
+    bridge.getDialog.mockResolvedValue({ success: true, waiting_job: "cmd_ab12cd34_7",
+      dialog: { title: "CCSkinGen", text: "SkinGen 2.0\nS/N : (serial)", buttons: [], progress: false } });
+    const text = (await server.getRegisteredTool("check_cc5_connection")({})).content[0].text as string;
+    expect(text).toBe("CC5 bridge is connected.\n" + VERSION_LINE +
+      "\nBut CC5 has a window open that an MCP command is waiting on. " +
+      "Nothing else starts until it is closed: a direct command sent now is cancelled after about 30 s; a job " +
+      "(export, import, recipe step) stays queued and runs once it is closed. get_cc5_dialog still works:\n" +
+      'CC5 has a window open with no buttons: "CCSkinGen" - close it in Character Creator 5 (no MCP tool can close ' +
+      "it).\nJob cmd_ab12cd34_7 is waiting on this window; read its result with job_status once it is closed.");
+    expect(text).not.toContain("answer_cc5_dialog");
+    expect(text).not.toContain("S/N");
+  });
+
+  it("behind a window whose buttons the bridge cannot read (F-99): it is answered or closed in CC5", async () => {
+    bridge.getDialog.mockResolvedValue({ success: true, waiting_job: "cmd_ab12cd34_7",
+      dialog: { title: "Export FBX", text: "", buttons: [], progress: false, buttons_unreadable: true } });
+    const text = (await server.getRegisteredTool("check_cc5_connection")({})).content[0].text as string;
+    expect(text).toBe("CC5 bridge is connected.\n" + VERSION_LINE +
+      "\nBut CC5 has a window open that an MCP command is waiting on. " +
+      "Nothing else starts until it is answered or closed in CC5: a direct command sent now is cancelled after about " +
+      "30 s; a job (export, import, recipe step) stays queued and runs once it is answered or closed in CC5. " +
+      "get_cc5_dialog still works:\nCC5 has a window open whose buttons this bridge cannot read: \"Export FBX\" - " +
+      "answer or close it in Character Creator 5 (no MCP tool can click its buttons).\nJob cmd_ab12cd34_7 is waiting " +
+      "on this window; read its result with job_status once it is closed.");
+    expect(text).not.toContain("answer_cc5_dialog");
+  });
+
+  // R28 (live CC5 5.2): no MCP tool clicks in AI Mesh windows, and answer_cc5_dialog refuses this one.
+  it("behind CC5's AI Mesh Rigging Options window: answered by the user in CC5, never by a tool", async () => {
+    const rigging = { title: "Rigging Options", text: "Complete Generation.\nPlease choose the following option\n" +
+      "Rigging Options", buttons: ["Apply"], progress: false, text_read: true };
+    const words = 'CC5 is waiting for an answer to "Rigging Options" - it is CC5\'s AI Mesh Generator choice, which ' +
+      "the user makes in Character Creator 5 (pick a rigging option, then Apply; no MCP tool clicks in AI Mesh " +
+      "windows).";
+    bridge.getDialog.mockResolvedValue({ success: true, waiting_job: "cmd_ab12cd34_7", dialog: rigging });
+    const waiting = (await server.getRegisteredTool("check_cc5_connection")({})).content[0].text as string;
+    expect(waiting).toBe("CC5 bridge is connected.\n" + VERSION_LINE +
+      "\nBut CC5 has a window open that an MCP command is waiting on. " +
+      "Nothing else starts until it is answered or closed in CC5: a direct command sent now is cancelled after about " +
+      "30 s; a job (export, import, recipe step) stays queued and runs once it is answered or closed in CC5. " +
+      `get_cc5_dialog still works:\n${words}\nJob cmd_ab12cd34_7 is waiting on this answer; read its result with ` +
+      "job_status once the user has answered it.");
+    expect(waiting).not.toContain("answer_cc5_dialog");
+    bridge.getDialog.mockResolvedValue({ success: true, waiting_job: null, dialog: rigging });
+    const own = (await server.getRegisteredTool("check_cc5_connection")({})).content[0].text as string;
+    expect(own).toBe(`CC5 bridge is connected.\n${VERSION_LINE}\nBut CC5 has a dialog open. Other commands do not run ` +
+      `until it is closed (they fail after about 5 s):\n${words}`);
+    expect(own).not.toContain("answer_cc5_dialog");
+  });
+
+  it("behind a window whose text could not be read (review #8): the user answers it in CC5", async () => {
+    bridge.getDialog.mockResolvedValue({ success: true, waiting_job: "cmd_ab12cd34_7",
+      dialog: { title: "Character Creator 5", text: "", buttons: ["OK", "Cancel"], progress: false, text_read: false } });
+    const text = (await server.getRegisteredTool("check_cc5_connection")({})).content[0].text as string;
+    expect(text).toContain("Nothing else starts until it is answered or closed in CC5:");
+    expect(text).toContain("get_cc5_dialog still works:\nCC5 is waiting for an answer to \"Character Creator 5\" - its " +
+      "text could not be read, so ask the user to answer it in CC5.");
+    expect(text).not.toContain("answer_cc5_dialog");
+  });
+
+  it("shows CC5's error when the dialog check is refused, instead of calling CC5 busy (C2 review)", async () => {
+    bridge.getDialog.mockRejectedValue(new BridgeHttpError("Unauthorized", 401));
+    const text = (await server.getRegisteredTool("check_cc5_connection")({})).content[0].text as string;
+    expect(text).toBe(
+      `CC5 bridge is connected.\n${VERSION_LINE}\n(Could not check for an open CC5 dialog: Unauthorized)`);
+  });
+
+  it("shows the recovery prompt the plugin answered at startup", async () => {
+    bridge.getDialog.mockResolvedValue({ success: true, dialog: null, waiting_job: null,
+      recovery_answered: [{ time: "2026-10-05 19:10:05", button: "Cancel", text: "Unsaved project data found." }] });
+    const text = (await server.getRegisteredTool("check_cc5_connection")({})).content[0].text as string;
+    expect(text).toBe("CC5 bridge is connected and ready.\n" + VERSION_LINE +
+      "\nWhen CC5 started, its \"Unsaved project data found\" prompt " +
+      "was answered Cancel automatically (2026-10-05 19:10:05, local time): the auto-saved changes were discarded.");
   });
 });
